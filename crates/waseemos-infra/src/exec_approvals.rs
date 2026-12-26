@@ -420,8 +420,8 @@ impl ExecApprovals {
 
     /// Append one audit record (best-effort; failures are logged, never fatal).
     fn record(&self, event: &str, approval: &ExecApproval, detail: Option<serde_json::Value>) {
-        self.emit(event, approval, detail.clone());
         let Some(path) = &self.audit_path else {
+            self.emit(event, approval, detail);
             return;
         };
         let mut line = serde_json::json!({
@@ -458,6 +458,10 @@ impl ExecApprovals {
         if let Err(error) = result {
             tracing::warn!(%error, path = %path.display(), "Failed to append approval audit record");
         }
+        // Persist the lifecycle record before publishing the event. Subscribers
+        // can immediately trigger a later transition (for example expiration),
+        // so emitting first could reverse the append-only audit order.
+        self.emit(event, approval, detail);
     }
 }
 
