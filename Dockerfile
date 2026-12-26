@@ -6,8 +6,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add x86_64-unknown-linux-musl
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
-    CC_x86_64_unknown_linux_musl=musl-gcc \
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static"
+    CC_x86_64_unknown_linux_musl=musl-gcc
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 WORKDIR /build
@@ -17,10 +16,10 @@ COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos \
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos \
     && cp /build/target/x86_64-unknown-linux-musl/release/waseemos /usr/local/bin/waseemos
 RUN readelf -l /usr/local/bin/waseemos > /tmp/waseemos-program-headers \
-    && ! grep -q INTERP /tmp/waseemos-program-headers \
+    && if grep -q 'Requesting program interpreter' /tmp/waseemos-program-headers; then cat /tmp/waseemos-program-headers; exit 1; fi \
     && rm /tmp/waseemos-program-headers
 
 COPY configs/container.json configs/container.json
