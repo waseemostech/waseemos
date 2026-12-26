@@ -628,7 +628,7 @@ impl GatewayState {
         }
         let config = self.settings.snapshot().await;
         let entry = self.sessions.get(id).await;
-        let (mut working, provider, requested) = {
+        let (mut working, provider, requested, was_interrupted) = {
             let session = entry.lock().await;
             let requested = model
                 .or(session.model.as_deref())
@@ -648,12 +648,13 @@ impl GatewayState {
                 .or(provider_config.agent.thinking);
             let provider = waseemos_providers::create_provider(&provider_config, &model).await?;
             let mut working = session.clone();
+            let was_interrupted = working.interrupted;
             working.model = Some(model.to_string());
             working.interrupted = false;
             if let Some(thinking) = thinking {
                 working.thinking_level = Some(thinking);
             }
-            (working, provider, requested)
+            (working, provider, requested, was_interrupted)
         };
         let mut tools = self.tools.clone();
         tools.configure(&config.agent, config.browser.enabled);
@@ -664,6 +665,34 @@ impl GatewayState {
                 .exec_approval_required
                 .then(|| self.approvals.clone()),
         );
+        let mut skill_manager = waseemos_agent::skills::SkillsManager::new();
+        skill_manager
+            .load_skills(&config.agents.defaults.workspace)
+            .await?;
+        skill_manager.merge(self.plugins.enabled_skills().await?)?;
+        skill_manager.validate()?;
+        let skill_manager = Arc::new(skill_manager);
+        // Reserve context for the conversation and tool results. The remaining
+        // selection is also hard-capped by the shared 64 KiB skill budget.
+        let skill_budget_bytes = (config.agent.context_tokens as usize / 3)
+            .saturating_mul(4)
+            .min(waseemos_agent::skills::MAX_SKILLS_PROMPT_BYTES);
+        let skill_task = if was_interrupted {
+            let previous = working
+                .messages
+                .iter()
+                .rev()
+                .find(|entry| entry.role == waseemos_types::message::MessageRole::User)
+                .map(waseemos_types::message::ChatMessage::text_content)
+                .unwrap_or_default();
+            format!("Interrupted task context: {previous}\nContinuation request: {message}")
+        } else {
+            message.to_owned()
+        };
+        let skill_runtime = skill_manager.select_for_task(&skill_task, skill_budget_bytes)?;
+        tools.register(Box::new(waseemos_agent::tools::skills::SkillsTool::new(
+            skill_runtime.clone(),
+        )));
         let mut params = waseemos_agent::system_prompt::SystemPromptParams {
             workspace_dir: config.agents.defaults.workspace.clone(),
             coding_mode: config.agent.coding_mode,
@@ -691,15 +720,6 @@ impl GatewayState {
             std::path::Path::new(&params.workspace_dir),
         )
         .await?;
-        let mut skills = waseemos_agent::skills::SkillsManager::new();
-        skills.load_skills(&params.workspace_dir).await?;
-        skills.merge(self.plugins.enabled_skills().await?)?;
-        let loaded_skills = skills.get_skills().to_vec();
-        params.skills_prompt = tokio::task::spawn_blocking(move || {
-            waseemos_agent::skills::build_skills_prompt(&loaded_skills)
-        })
-        .await
-        .map_err(|e| WaseemError::Agent(e.to_string()))??;
         let prompt = waseemos_agent::system_prompt::build_agent_system_prompt(&params);
         // Incremental durable turn journaling (W-P0-02): a detached writer task
         // persists each checkpoint via atomic rename so executed tool side effects
@@ -776,6 +796,7 @@ impl GatewayState {
         });
         let mut runner = AgentRunner::new(provider, tools, working)
             .with_config(config.agent.clone())
+            .with_skills(skill_runtime)
             .with_checkpoint(checkpoint_tx);
         let mut input = waseemos_types::message::ChatMessage::user(message);
         input.content.extend(crate::image_input::blocks(images));

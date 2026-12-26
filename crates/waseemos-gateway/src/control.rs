@@ -79,6 +79,23 @@ impl GatewayState {
                     })?;
                 self.plugins.install(path).await
             }
+            "plugins.install_git" => {
+                let url = params["url"]
+                    .as_str()
+                    .filter(|url| !url.trim().is_empty())
+                    .ok_or_else(|| {
+                        WaseemError::Config("url must be a non-empty HTTPS Git URL".into())
+                    })?;
+                let reference = params["ref"].as_str();
+                self.plugins.install_git(url, reference).await
+            }
+            "plugins.update_git" => {
+                let name = params["name"]
+                    .as_str()
+                    .filter(|name| !name.trim().is_empty())
+                    .ok_or_else(|| WaseemError::Config("name must be a non-empty string".into()))?;
+                self.plugins.update_git(name).await
+            }
             "plugins.set_enabled" => {
                 let name = params["name"]
                     .as_str()

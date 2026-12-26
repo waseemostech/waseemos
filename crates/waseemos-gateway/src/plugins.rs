@@ -17,6 +17,12 @@ pub struct PluginManifest {
     pub description: String,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_commit: Option<String>,
 }
 fn default_version() -> String {
     "0.1.0".into()
@@ -80,9 +86,12 @@ impl PluginManager {
                     "version": manifest.version,
                     "description": manifest.description,
                     "enabled": manifest.enabled,
+                    "source_url": manifest.source_url,
+                    "source_ref": manifest.source_ref,
+                    "source_commit": manifest.source_commit,
                     "skills": skills
                         .iter()
-                        .map(|skill| json!({"name": skill.name, "description": skill.description}))
+                        .map(|skill| json!({"name": skill.name, "description": skill.description, "priority": skill.priority, "tags": skill.tags, "depends_on": skill.depends_on}))
                         .collect::<Vec<_>>(),
                     "path": path,
                 }),
@@ -91,6 +100,9 @@ impl PluginManager {
                     "version": manifest.version,
                     "description": manifest.description,
                     "enabled": manifest.enabled,
+                    "source_url": manifest.source_url,
+                    "source_ref": manifest.source_ref,
+                    "source_commit": manifest.source_commit,
                     "skills": [],
                     "error": error.to_string(),
                     "path": path,
@@ -158,6 +170,100 @@ impl PluginManager {
         .await
         .map_err(|e| WaseemError::Agent(e.to_string()))??;
         Ok(Self::row(&dest))
+    }
+
+    /// Install a public HTTPS Git repository containing one plugin pack at its
+    /// root. The repository is data only: no scripts or hooks are executed.
+    pub async fn install_git(
+        &self,
+        url: &str,
+        reference: Option<&str>,
+    ) -> Result<Value, WaseemError> {
+        validate_git_source(url, reference)?;
+        let temp = tempfile::tempdir()?;
+        let checkout = temp.path().join("checkout");
+        clone_git_source(url, reference, &checkout).await?;
+        let commit = git_revision(&checkout).await?;
+        let manifest_path = checkout.join("plugin.json");
+        let mut manifest = Self::read_manifest(&checkout)?;
+        manifest.source_url = Some(url.to_owned());
+        manifest.source_ref = reference.map(str::to_owned);
+        manifest.source_commit = Some(commit);
+        tokio::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?).await?;
+        // Re-parse every skill and enforce dependencies before copying.
+        let skills = waseemos_agent::skills::load_skills_from_dir(&checkout)?;
+        if skills.is_empty() {
+            return Err(WaseemError::Config(format!(
+                "Git repository {url} has no SKILL.md files at its root"
+            )));
+        }
+        self.install(&checkout.to_string_lossy()).await
+    }
+
+    /// Update a Git-installed plugin. Stage and validate the new tree before
+    /// atomically swapping directories; restore the prior tree if the swap fails.
+    pub async fn update_git(&self, name: &str) -> Result<Value, WaseemError> {
+        let destination = self.dir(name)?;
+        let current = Self::read_manifest(&destination)?;
+        let url = current.source_url.as_deref().ok_or_else(|| {
+            WaseemError::Config(format!("Plugin '{name}' was not installed from Git"))
+        })?;
+        let reference = current.source_ref.as_deref();
+        validate_git_source(url, reference)?;
+        let temp = tempfile::tempdir()?;
+        let checkout = temp.path().join("checkout");
+        clone_git_source(url, reference, &checkout).await?;
+        let commit = git_revision(&checkout).await?;
+        let mut manifest = Self::read_manifest(&checkout)?;
+        if manifest.name != name {
+            return Err(WaseemError::Config(format!(
+                "Git source now declares plugin '{}', expected '{name}'",
+                manifest.name
+            )));
+        }
+        manifest.enabled = current.enabled;
+        manifest.source_url = Some(url.to_owned());
+        manifest.source_ref = reference.map(str::to_owned);
+        manifest.source_commit = Some(commit);
+        tokio::fs::write(
+            checkout.join("plugin.json"),
+            serde_json::to_vec_pretty(&manifest)?,
+        )
+        .await?;
+        let skills = waseemos_agent::skills::load_skills_from_dir(&checkout)?;
+        if skills.is_empty() {
+            return Err(WaseemError::Config(format!(
+                "Git repository {url} has no SKILL.md files at its root"
+            )));
+        }
+        let staging = self
+            .root
+            .join(format!(".{name}.staging-{}", uuid::Uuid::new_v4()));
+        let backup = self
+            .root
+            .join(format!(".{name}.backup-{}", uuid::Uuid::new_v4()));
+        let source = checkout.clone();
+        let stage_copy = staging.clone();
+        let copy_result = tokio::task::spawn_blocking(move || copy_tree(&source, &stage_copy))
+            .await
+            .map_err(|error| WaseemError::Agent(error.to_string()))?;
+        if let Err(error) = copy_result {
+            let _ = tokio::fs::remove_dir_all(&staging).await;
+            return Err(error);
+        }
+        if let Err(error) = tokio::fs::rename(&destination, &backup).await {
+            let _ = tokio::fs::remove_dir_all(&staging).await;
+            return Err(error.into());
+        }
+        if let Err(error) = tokio::fs::rename(&staging, &destination).await {
+            let _ = tokio::fs::rename(&backup, &destination).await;
+            let _ = tokio::fs::remove_dir_all(&staging).await;
+            return Err(error.into());
+        }
+        if let Err(error) = tokio::fs::remove_dir_all(&backup).await {
+            tracing::warn!(plugin = %name, %error, "Updated plugin but could not remove its old backup directory");
+        }
+        Ok(Self::row(&destination))
     }
     pub async fn set_enabled(&self, name: &str, enabled: bool) -> Result<Value, WaseemError> {
         let dir = self.dir(name)?;
@@ -235,6 +341,9 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<(), WaseemError> {
         let mut entries: Vec<_> = std::fs::read_dir(&from)?.collect::<Result<Vec<_>, _>>()?;
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
+            if entry.file_name() == ".git" {
+                continue;
+            }
             let kind = entry.file_type()?;
             let target = to.join(entry.file_name());
             if kind.is_symlink() {
@@ -253,9 +362,132 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<(), WaseemError> {
     Ok(())
 }
 
+fn validate_git_source(url: &str, reference: Option<&str>) -> Result<(), WaseemError> {
+    let Some(authority_and_path) = url.strip_prefix("https://") else {
+        return Err(WaseemError::Config(
+            "Git skill source must be a public HTTPS URL".into(),
+        ));
+    };
+    let authority = authority_and_path.split('/').next().unwrap_or_default();
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if url.len() > 2048
+        || authority.is_empty()
+        || authority.contains('@')
+        || authority.to_ascii_lowercase() != host
+        || !matches!(
+            host.as_str(),
+            "github.com" | "gitlab.com" | "bitbucket.org" | "codeberg.org"
+        )
+        || url.contains('?')
+        || url.contains('#')
+        || url.chars().any(char::is_control)
+        || url.chars().any(char::is_whitespace)
+    {
+        return Err(WaseemError::Config(
+            "Git source URL must use github.com, gitlab.com, bitbucket.org, or codeberg.org over HTTPS; embedded credentials, query strings, fragments, whitespace, control characters, and URLs over 2048 bytes are rejected".into(),
+        ));
+    }
+    if let Some(reference) = reference {
+        if reference.is_empty()
+            || reference.len() > 128
+            || reference.starts_with('-')
+            || reference.contains("..")
+            || !reference
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character))
+        {
+            return Err(WaseemError::Config(
+                "Git ref must be 1-128 ASCII letters, digits, '-', '.', '_' or '/' and may not contain '..'".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+async fn clone_git_source(
+    url: &str,
+    reference: Option<&str>,
+    destination: &Path,
+) -> Result<(), WaseemError> {
+    let mut command = tokio::process::Command::new("git");
+    command
+        .arg("clone")
+        .arg("--depth")
+        .arg("1")
+        .arg("--no-tags")
+        .arg("--single-branch");
+    if let Some(reference) = reference {
+        command.arg("--branch").arg(reference);
+    }
+    command
+        .arg("--")
+        .arg(url)
+        .arg(destination)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("GIT_LFS_SKIP_SMUDGE", "1")
+        .kill_on_drop(true);
+    let output = tokio::time::timeout(std::time::Duration::from_secs(180), command.output())
+        .await
+        .map_err(|_| WaseemError::Agent("Git skill clone exceeded the 180 second deadline".into()))?
+        .map_err(|error| {
+            WaseemError::Config(format!(
+                "Could not start Git for skill installation: {error}. Install Git and ensure it is on PATH."
+            ))
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(WaseemError::Config(format!(
+            "Git skill clone failed ({}): {}",
+            output.status,
+            stderr.trim().chars().take(1200).collect::<String>()
+        )));
+    }
+    Ok(())
+}
+
+async fn git_revision(checkout: &Path) -> Result<String, WaseemError> {
+    let output = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(checkout)
+        .arg("rev-parse")
+        .arg("HEAD")
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|error| WaseemError::Config(format!("Could not inspect Git revision: {error}")))?;
+    if !output.status.success() {
+        return Err(WaseemError::Config(format!(
+            "Could not inspect cloned skill revision: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_sources_require_public_https_and_safe_refs() {
+        assert!(validate_git_source("https://github.com/owner/repo.git", Some("main")).is_ok());
+        assert!(
+            validate_git_source("https://github.com/owner/repo.git", Some("release/v1.2")).is_ok()
+        );
+        assert!(validate_git_source("https://github.com/owner/repo.git", None).is_ok());
+        assert!(validate_git_source("file:///C:/private/repo", None).is_err());
+        assert!(validate_git_source("https://user:token@github.com/owner/repo", None).is_err());
+        assert!(
+            validate_git_source("https://github.com/owner/repo", Some("--upload-pack=evil"))
+                .is_err()
+        );
+        assert!(validate_git_source("https://github.com/owner/repo", Some("../private")).is_err());
+    }
 
     fn write_pack(dir: &Path, name: &str, enabled: bool, skill: &str, valid: bool) {
         std::fs::create_dir_all(dir).unwrap();

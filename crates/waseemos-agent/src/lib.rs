@@ -8,6 +8,7 @@
 
 pub mod compaction;
 pub mod context_guard;
+pub mod context_manager;
 pub mod runner;
 pub mod sandbox;
 pub mod skills;

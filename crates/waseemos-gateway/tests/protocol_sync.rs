@@ -298,6 +298,7 @@ async fn live_ws_frames_round_trip_through_protocol_types() {
         .map(|notification| notification.method())
         .collect::<Vec<_>>();
     assert!(methods.contains(&NotificationMethod::AgentThinking));
+    assert!(methods.contains(&NotificationMethod::AgentContext));
     assert!(methods.contains(&NotificationMethod::AgentTool));
     assert!(methods.contains(&NotificationMethod::AgentDelta));
     let thinking = notifications
@@ -485,7 +486,7 @@ fn method_table_matches_protocol_source_of_truth() {
         .map(|method| method.as_str())
         .collect::<Vec<_>>();
     assert_eq!(enum_names, LIVE_METHODS);
-    assert_eq!(LIVE_METHODS.len(), 45);
+    assert_eq!(LIVE_METHODS.len(), 47);
     let (declared, readme) = readme_method_table();
     assert_eq!(declared, LIVE_METHODS.len(), "README heading count");
     assert_eq!(readme, LIVE_METHODS);

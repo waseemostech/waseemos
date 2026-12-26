@@ -25,12 +25,24 @@ my-pack/
 | `version` | string | `"0.1.0"` | display version |
 | `description` | string | `""` | card description |
 | `enabled` | bool | `true` | whether the pack contributes skills |
+| `source_url` | string | omitted | recorded public HTTPS Git source |
+| `source_ref` | string | omitted | selected branch or tag; omitted means repository default branch |
+| `source_commit` | string | omitted | resolved commit checked out at install/update time |
 
 `SKILL.md` uses the shared parser (`waseemos-skills`): YAML frontmatter with
-non-empty `name` and `description`, at most 64 KiB per raw file (60 KiB body),
-symlinks skipped, duplicate names inside one pack rejected. All loaded skill
-bodies together have a strict 64 KiB prompt budget; over-budget packs fail
-explicitly instead of being silently truncated.
+non-empty `name` and `description`, at most 64 KiB per raw file (60 KiB body).
+Symlinks are skipped during discovery; duplicate names and invalid dependency
+graphs are rejected. The runtime selects a dependency-closed relevant set
+within its per-task budget (up to 64 KiB of combined active skill text), so
+unused skills do not consume prompt budget.
+
+
+Optional skill frontmatter fields are `priority` (`-100..=100`, default `0`),
+`tags` (up to 32 strings, 64 bytes each), and `depends_on` (up to 32 skill
+names in the same workspace skill tree or plugin pack). Missing, duplicate,
+self-referential, and cyclic dependencies are validation errors. Skill text
+and remote repository contents are untrusted instructions; WaseemOS installs
+the skill files as prompt data and does not execute repository code.
 
 ## Storage and lifecycle
 
@@ -45,6 +57,16 @@ only the validated pack directory. `plugins.list` returns every pack directory
 with manifest fields, discovered skills and an `error` string for broken packs
 (broken packs are shown as `ERROR` in the UI and contribute nothing).
 
+`plugins.install_git {url, ref?}` accepts only public HTTPS Git URLs without
+embedded credentials, uses Git with prompts/LFS smudging disabled and a 180
+second deadline, records the resolved commit, validates the root plugin and
+skills, and copies data without `.git`, hooks, or submodules. Git must be
+installed on the gateway host. `plugins.update_git {name}` only updates packs
+that record a Git source; it stages and validates the replacement, preserves
+the enabled state, and restores the previous directory if the swap fails.
+Branch and tag refs are supported. The full resolved commit is recorded for
+audit; install using a branch or tag that points to the desired commit.
+
 ## Agent integration
 
 Each run loads `<workspace>/skills` first, then merges enabled pack skills in
@@ -53,12 +75,27 @@ name provided by both a workspace skill and a pack fails the run with
 `Skill '<name>' is provided twice …` — never a silent shadow. Disabled packs
 and packs with parse errors contribute nothing.
 
+Task relevance is scored from skill names, tags, descriptions, and bounded
+priority. The initial set is dependency-closed and fits a per-task byte budget.
+The `skills` tool can search/load/unload/status between model rounds; if context
+preparation fails, the runner removes the lowest-relevance nonessential skill
+and retries before failing. Skill text is cached by path, modification time,
+and file size; edits invalidate that cache.
+
+Persistent working state remains in session history and its durable checkpoint
+writer. Long-term memory remains the existing workspace Tantivy/BM25 index
+with source-session and timestamp provenance. Knowledge memory is the local
+and plugin skill catalog plus project instruction files. Search is keyword/BM25,
+not embedding-based semantic retrieval; no external vector service is claimed.
+
 ## RPC (live on `/ws`)
 
 | Method | Params | Result |
 | --- | --- | --- |
 | `plugins.list` | `{}` | `{root, plugins:[{name, version, description, enabled, skills:[{name, description}], path, error?}]}` |
 | `plugins.install` | `{path}` | installed pack row |
+| `plugins.install_git` | `{url, ref?}` | installed pack row with resolved commit |
+| `plugins.update_git` | `{name}` | updated Git pack row |
 | `plugins.set_enabled` | `{name, enabled}` | updated pack row |
 | `plugins.remove` | `{name}` | `{removed}` |
 
@@ -68,9 +105,10 @@ the live method table in `README.md` enforced by `tests/protocol_sync.rs`.
 ## Web UI
 
 The **Plugins** page (nav, Alt+4) lists pack cards with version, skill names
-and ENABLED/DISABLED/ERROR tags, an install form taking a local source
-directory, per-pack Enable/Disable and a confirmed Remove. All actions call
-the real RPC above; failures surface as error toasts with the gateway message.
+and ENABLED/DISABLED/ERROR tags, local-directory and public Git install forms,
+Git source/ref/commit provenance, per-pack Git Update, Enable/Disable and a
+confirmed Remove. All actions call the real RPC above; failures surface as
+error toasts with the gateway message.
 
 ## Repository professional assistant pack
 

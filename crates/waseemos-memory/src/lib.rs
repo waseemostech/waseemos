@@ -106,6 +106,13 @@ impl SearchEngine {
             .writer_gate
             .lock()
             .map_err(|_| WaseemError::Config("Memory writer lock was poisoned".into()))?;
+        if self
+            .search_hits(text, 1000)?
+            .iter()
+            .any(|hit| hit.body.trim() == text.trim())
+        {
+            return Ok(());
+        }
         let mut index_writer: IndexWriter = self.index.writer(50_000_000).map_err(|e| {
             let detail = e.to_string();
             if detail.contains("LockBusy") || detail.to_lowercase().contains("lock") {
@@ -135,6 +142,28 @@ impl SearchEngine {
             .reload()
             .map_err(|e| WaseemError::Config(format!("Memory reader reload failed: {e}")))?;
 
+        Ok(())
+    }
+
+    /// Delete all persistent memory notes after the caller authorizes the clear.
+    pub fn clear(&self) -> Result<(), WaseemError> {
+        let _write = self
+            .writer_gate
+            .lock()
+            .map_err(|_| WaseemError::Config("Memory writer lock was poisoned".into()))?;
+        let mut index_writer: IndexWriter<tantivy::TantivyDocument> = self
+            .index
+            .writer(50_000_000)
+            .map_err(|error| WaseemError::Config(format!("Memory index writer failed: {error}")))?;
+        index_writer
+            .delete_all_documents()
+            .map_err(|error| WaseemError::Config(format!("Memory clear failed: {error}")))?;
+        index_writer
+            .commit()
+            .map_err(|error| WaseemError::Config(format!("Memory clear commit failed: {error}")))?;
+        self.reader.reload().map_err(|error| {
+            WaseemError::Config(format!("Memory reader reload failed: {error}"))
+        })?;
         Ok(())
     }
 

@@ -72,6 +72,7 @@ fn event(event: AgentEvent) -> Event {
     let (kind, data) = match event {
         AgentEvent::TextDelta(delta) => ("delta", json!({"delta":delta})),
         AgentEvent::ThinkingDelta(delta) => ("thinking", json!({"delta":delta})),
+        AgentEvent::ContextReport(report) => ("context", json!(report)),
         AgentEvent::ToolResult {
             name,
             call_id,

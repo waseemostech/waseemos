@@ -276,3 +276,8 @@ dialog p {
 .button.secondary:hover:not(:disabled) {
   background: var(--selected);
 }
+.panel-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 22px 0;
+}

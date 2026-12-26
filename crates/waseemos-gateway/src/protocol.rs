@@ -83,6 +83,10 @@ pub enum Method {
     PluginsList,
     #[serde(rename = "plugins.install")]
     PluginsInstall,
+    #[serde(rename = "plugins.install_git")]
+    PluginsInstallGit,
+    #[serde(rename = "plugins.update_git")]
+    PluginsUpdateGit,
     #[serde(rename = "plugins.set_enabled")]
     PluginsSetEnabled,
     #[serde(rename = "plugins.remove")]
@@ -159,6 +163,8 @@ impl Method {
         Method::AuthLogin,
         Method::PluginsList,
         Method::PluginsInstall,
+        Method::PluginsInstallGit,
+        Method::PluginsUpdateGit,
         Method::PluginsSetEnabled,
         Method::PluginsRemove,
         Method::ChannelsStatus,
@@ -220,6 +226,8 @@ impl Method {
             Method::AuthLogin => "auth.login",
             Method::PluginsList => "plugins.list",
             Method::PluginsInstall => "plugins.install",
+            Method::PluginsInstallGit => "plugins.install_git",
+            Method::PluginsUpdateGit => "plugins.update_git",
             Method::PluginsSetEnabled => "plugins.set_enabled",
             Method::PluginsRemove => "plugins.remove",
             Method::ChannelsStatus => "channels.status",
@@ -271,6 +279,8 @@ impl Method {
             "auth.login" => Some(Method::AuthLogin),
             "plugins.list" => Some(Method::PluginsList),
             "plugins.install" => Some(Method::PluginsInstall),
+            "plugins.install_git" => Some(Method::PluginsInstallGit),
+            "plugins.update_git" => Some(Method::PluginsUpdateGit),
             "plugins.set_enabled" => Some(Method::PluginsSetEnabled),
             "plugins.remove" => Some(Method::PluginsRemove),
             "channels.status" => Some(Method::ChannelsStatus),
@@ -342,6 +352,8 @@ pub const LIVE_METHODS: &[&str] = &[
     "auth.login",
     "plugins.list",
     "plugins.install",
+    "plugins.install_git",
+    "plugins.update_git",
     "plugins.set_enabled",
     "plugins.remove",
     "channels.status",
@@ -698,6 +710,8 @@ pub enum NotificationMethod {
     AgentDelta,
     #[serde(rename = "agent.thinking")]
     AgentThinking,
+    #[serde(rename = "agent.context")]
+    AgentContext,
     #[serde(rename = "agent.tool")]
     AgentTool,
 }
@@ -708,6 +722,7 @@ impl NotificationMethod {
         match self {
             NotificationMethod::AgentDelta => "agent.delta",
             NotificationMethod::AgentThinking => "agent.thinking",
+            NotificationMethod::AgentContext => "agent.context",
             NotificationMethod::AgentTool => "agent.tool",
         }
     }

@@ -370,6 +370,13 @@
                   <p class="composer-note">
                     WaseemOS can make mistakes. Check important information.
                   </p>
+                  <div
+                    id="context-status"
+                    class="context-status"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                  ></div>
                 </div>
               </div>
             </div>
@@ -502,8 +509,8 @@
                 <div class="eyebrow">CAPABILITY PACKS</div>
                 <h1>Plugins.</h1>
                 <p>
-                  WorkBuddy-style skill packs. Enabled packs add their skills
-                  to the agent system prompt on the next request.
+                  Skills load per task and can be switched while the agent is
+                  working. Browse active skills and context use below a reply.
                 </p>
               </div>
               <button class="button secondary" id="plugins-refresh">
@@ -535,6 +542,34 @@
                   </p>
                   <div class="form-actions">
                     <button class="button" type="submit">Install</button>
+                  </div>
+                </form>
+                <hr class="panel-divider" />
+                <div class="panel-heading">INSTALL FROM PUBLIC GIT</div>
+                <form id="plugin-git-form">
+                  <label
+                    >HTTPS repository URL<input
+                      id="plugin-git-url"
+                      type="url"
+                      required
+                      autocomplete="url"
+                      placeholder="https://github.com/owner/skill-pack"
+                  /></label>
+                  <label
+                    >Branch, tag, or commit ref (optional)<input
+                      id="plugin-git-ref"
+                      autocomplete="off"
+                      placeholder="main"
+                  /></label>
+                  <p class="field-note">
+                    Public HTTPS Git only. The repository must contain
+                    plugin.json and skills at its root. Skill files are treated
+                    as untrusted instructions; repository code is not run.
+                  </p>
+                  <div class="form-actions">
+                    <button class="button secondary" type="submit">
+                      Clone and validate
+                    </button>
                   </div>
                 </form>
               </article>

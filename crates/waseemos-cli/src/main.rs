@@ -422,17 +422,16 @@ async fn run() -> anyhow::Result<()> {
                 let skills_dir = workspace.join("skills");
                 match tokio::task::spawn_blocking(move || {
                     let loaded = waseemos_agent::skills::load_skills_from_dir(&skills_dir)?;
-                    let prompt = waseemos_agent::skills::build_skills_prompt(&loaded)?;
-                    Ok::<_, waseemos_types::WaseemError>((
-                        loaded.len(),
-                        prompt.map(|s| s.len()).unwrap_or(0),
-                    ))
+                    waseemos_agent::skills::validate_dependencies(&loaded)?;
+                    Ok::<_, waseemos_types::WaseemError>(loaded.len())
                 })
                 .await
                 .map_err(|e| anyhow::anyhow!(e.to_string()))?
                 {
-                    Ok((count, bytes)) => {
-                        println!("✅ Workspace skills: {count} loaded ({bytes} bytes)");
+                    Ok(count) => {
+                        println!(
+                            "✅ Workspace skills: {count} available (validated; loaded per task)"
+                        );
                     }
                     Err(error) => {
                         anyhow::bail!("Workspace skills validation failed: {error}");

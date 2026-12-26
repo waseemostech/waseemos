@@ -15,6 +15,7 @@ pub mod plan;
 pub mod process;
 pub mod process_tree;
 pub mod read;
+pub mod skills;
 
 #[async_trait]
 pub trait AgentTool: Send + Sync {
@@ -259,7 +260,7 @@ impl ToolRegistry {
         (!media_tool || media_enabled)
             && (name != "browser" || self.browser_enabled)
             && (name != "desktop" || self.access == waseemos_config::schema::AgentAccess::Full)
-            && self.policy.is_allowed(name)
+            && (name == "skills" || self.policy.is_allowed(name))
     }
     pub fn register(&mut self, tool: Box<dyn AgentTool>) {
         let def = tool.definition();
@@ -504,7 +505,7 @@ mod tests {
             for name in names {
                 assert_eq!(
                     registry.is_allowed(name),
-                    policy.is_allowed(name),
+                    name == "skills" || policy.is_allowed(name),
                     "policy {policy:?} name {name}"
                 );
             }
@@ -554,5 +555,6 @@ mod tests {
         assert!(registry.is_allowed("file_*"));
         assert!(!registry.is_allowed("file_read"));
         assert!(!registry.is_allowed("bash"));
+        assert!(registry.is_allowed("skills"));
     }
 }

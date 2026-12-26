@@ -122,7 +122,7 @@ fn doctor_validates_workspace_skills_and_reports_duplicates() {
         ok,
         "valid skill should pass: stdout={stdout} stderr={stderr}"
     );
-    assert!(stdout.contains("Workspace skills: 1 loaded"), "{stdout}");
+    assert!(stdout.contains("Workspace skills: 1 available"), "{stdout}");
 
     std::fs::write(s2.join("SKILL.md"), skill_text).unwrap();
     let (ok, _stdout, stderr) = run_doctor(home.path(), &config);

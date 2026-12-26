@@ -4,6 +4,7 @@ use crate::tools::AgentTool;
 use async_trait::async_trait;
 use serde::Deserialize;
 use waseemos_memory::SearchEngine;
+use waseemos_types::message::{ContentBlock, MessageRole};
 use waseemos_types::session::SessionState;
 use waseemos_types::tool::{ToolCall, ToolDefinition, ToolResult};
 use waseemos_types::WaseemError;
@@ -11,6 +12,41 @@ use waseemos_types::WaseemError;
 pub struct MemoryTool {
     engine: std::sync::Arc<tokio::sync::OnceCell<std::sync::Arc<SearchEngine>>>,
     path: std::path::PathBuf,
+}
+
+fn user_explicitly_requested_memory_clear(session: &SessionState) -> bool {
+    let Some(message) = session
+        .messages
+        .iter()
+        .rev()
+        .find(|message| message.role == MessageRole::User)
+    else {
+        return false;
+    };
+    let text = message
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let normalized = text.trim_matches(|character: char| {
+        character.is_ascii_whitespace() || character.is_ascii_punctuation()
+    });
+    matches!(
+        normalized,
+        "clear memory"
+            | "clear all memory"
+            | "please clear memory"
+            | "please clear all memory"
+            | "delete all memory"
+            | "please delete all memory"
+            | "erase all memory"
+            | "please erase all memory"
+    )
 }
 
 impl MemoryTool {
@@ -28,7 +64,7 @@ impl MemoryTool {
 
 #[derive(Deserialize)]
 struct MemoryArgs {
-    query: String,
+    query: Option<String>,
     action: Option<String>,
 }
 
@@ -37,7 +73,7 @@ impl AgentTool for MemoryTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "memory".to_string(),
-            description: "Search or store text in persistent keyword BM25 memory shared across all sessions in this workspace (not vector semantic memory). action='search' (default) or 'recall' returns up to 5 distinct matching notes with their stored time and session. action='index' stores the 'query' text for future searches. Conversations are NOT saved automatically: call with action='index' to remember something. Notes are limited to 64 KiB."
+            description: "Search or store text in persistent keyword BM25 memory shared across all sessions in this workspace (not vector semantic memory). action='search' (default) or 'recall' returns up to 5 distinct matching notes with their stored time and session. action='index' stores the 'query' text once for future searches. action='clear' deletes every persistent memory note and requires explicit user authorization for that destructive action. Conversations are NOT saved automatically: call with action='index' to remember something. Notes are limited to 64 KiB."
                 .to_string(),
             input_schema: serde_json::json!({
                 "type": "object",
@@ -48,12 +84,12 @@ impl AgentTool for MemoryTool {
                     },
                     "action": {
                         "type": "string",
-                        "enum": ["search", "recall", "index"],
+                        "enum": ["search", "recall", "index", "clear"],
                         "default": "search",
-                        "description": "'search' (default) and 'recall' find up to 5 distinct notes; 'index' stores 'query' as a new note."
+                        "description": "'search' (default) and 'recall' find up to 5 distinct notes; 'index' stores 'query' without duplicate notes; 'clear' deletes all persistent memory and needs explicit user authorization."
                     }
                 },
-                "required": ["query"]
+                "required": []
             }),
         }
     }
@@ -61,12 +97,21 @@ impl AgentTool for MemoryTool {
     async fn execute(
         &self,
         call: &ToolCall,
-        _session: &mut SessionState,
+        session: &mut SessionState,
     ) -> Result<ToolResult, WaseemError> {
         let args: MemoryArgs = serde_json::from_value(call.input.clone())
             .map_err(|e| WaseemError::Config(format!("Invalid memory arguments: {}", e)))?;
 
+        let action = args.action.as_deref().unwrap_or("search");
+        if action == "clear" && !user_explicitly_requested_memory_clear(session) {
+            return Ok(ToolResult::error(
+                &call.id,
+                "Clearing persistent memory requires an explicit user request in the current message.",
+            ));
+        }
+
         let path = self.path.clone();
+        let query = args.query.unwrap_or_default();
         let engine = self
             .engine
             .get_or_try_init(|| async move {
@@ -78,21 +123,25 @@ impl AgentTool for MemoryTool {
             })
             .await?
             .clone();
-        let session_id = _session.key.canonical();
+        let session_id = session.key.canonical();
         let call_id = call.id.clone();
         tokio::task::spawn_blocking(move || {
             let action = args.action.as_deref().unwrap_or("search");
             let results = match action {
-                "search" | "recall" => engine.search_hits(&args.query, 5)?,
+                "search" | "recall" => engine.search_hits(&query, 5)?,
                 "index" => {
-                    engine.index_message(&args.query, &session_id)?;
+                    engine.index_message(&query, &session_id)?;
                     return Ok(ToolResult::success(&call_id, "Memory stored"));
+                }
+                "clear" => {
+                    engine.clear()?;
+                    return Ok(ToolResult::success(&call_id, "Persistent memory cleared"));
                 }
                 other => {
                     return Ok(ToolResult::error(
                         &call_id,
                         format!(
-                            "Unknown memory action: {other}. Use 'search', 'recall' or 'index'."
+                            "Unknown memory action: {other}. Use 'search', 'recall', 'index' or 'clear'."
                         ),
                     ))
                 }
@@ -147,7 +196,7 @@ mod tests {
             .iter()
             .map(|value| value.as_str().unwrap())
             .collect();
-        assert_eq!(actions, vec!["search", "recall", "index"]);
+        assert_eq!(actions, vec!["search", "recall", "index", "clear"]);
         assert_eq!(
             def.input_schema["properties"]["action"]["default"],
             "search"
@@ -208,5 +257,51 @@ mod tests {
             "{}",
             unknown.content
         );
+    }
+
+    #[tokio::test]
+    async fn clear_requires_current_user_request_and_deletes_persistent_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let tool = MemoryTool::at_path(dir.path().join("memory")).unwrap();
+        let mut session = SessionState::new(SessionKey::main(ChannelKind::Telegram, "alice"));
+        tool.execute(&tool_call("index", "private note to clear"), &mut session)
+            .await
+            .unwrap();
+
+        let denied = tool
+            .execute(&tool_call("clear", ""), &mut session)
+            .await
+            .unwrap();
+        assert!(denied.is_error);
+        assert!(denied.content.contains("explicit user request"));
+
+        session
+            .messages
+            .push(waseemos_types::message::ChatMessage::user(
+                "Do not clear all memory.",
+            ));
+        let negated = tool
+            .execute(&tool_call("clear", ""), &mut session)
+            .await
+            .unwrap();
+        assert!(negated.is_error, "negated request authorized a clear");
+
+        session
+            .messages
+            .push(waseemos_types::message::ChatMessage::user(
+                "Please clear all memory.",
+            ));
+        let cleared = tool
+            .execute(&tool_call("clear", ""), &mut session)
+            .await
+            .unwrap();
+        assert!(!cleared.is_error, "{}", cleared.content);
+        assert_eq!(cleared.content, "Persistent memory cleared");
+
+        let found = tool
+            .execute(&tool_call("search", "private note"), &mut session)
+            .await
+            .unwrap();
+        assert_eq!(found.content, "No relevant information found in memory.");
     }
 }

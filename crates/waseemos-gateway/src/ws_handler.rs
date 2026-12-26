@@ -448,6 +448,7 @@ async fn send_event(
         AgentEvent::ThinkingDelta(delta) => {
             (NotificationMethod::AgentThinking, json!({"delta":delta}))
         }
+        AgentEvent::ContextReport(report) => (NotificationMethod::AgentContext, json!(report)),
         AgentEvent::ToolResult {
             name,
             call_id,
@@ -492,6 +493,8 @@ pub async fn dispatch(
         | Method::ProvidersConfigure
         | Method::PluginsList
         | Method::PluginsInstall
+        | Method::PluginsInstallGit
+        | Method::PluginsUpdateGit
         | Method::PluginsSetEnabled
         | Method::PluginsRemove
         | Method::AgentSettings

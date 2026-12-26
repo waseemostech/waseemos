@@ -9,6 +9,30 @@ function showWelcome() {
 }
 let gateway,
   historyVersion = 0;
+function clearContext() {
+  const panel = $("context-status");
+  if (!panel) return;
+  panel.hidden = true;
+  panel.textContent = "";
+  panel.removeAttribute("title");
+  panel.removeAttribute("data-status");
+}
+function renderContext(report) {
+  const panel = $("context-status");
+  if (!panel || !report) return;
+  const active = (report.active_skills || []).map((skill) => skill.name);
+  const apiUsage =
+    report.provider_input_tokens == null
+      ? "API usage not reported yet"
+      : `API reported ${report.provider_input_tokens} in / ${report.provider_output_tokens ?? "?"} out`;
+  panel.dataset.status = report.status || "safe";
+  panel.textContent =
+    `Context ~${report.estimated_total_tokens} / ${report.capacity_tokens} tokens (${Math.round(report.utilization_percent)}%, ${report.available_tokens} available) · ` +
+    `${active.length} active skill${active.length === 1 ? "" : "s"}${active.length ? `: ${active.join(", ")}` : ""} · ${apiUsage}`;
+  panel.title =
+    `Prompt ${report.system_prompt_bytes} B · tools ${report.tool_schema_bytes} B · history ${report.history_bytes} B · skill bodies ${report.active_skill_bytes}/${report.skill_budget_bytes} B · cache ${report.cache_hits} hits / ${report.cache_misses} misses`;
+  panel.hidden = false;
+}
 export function controls() {
   const disabled = !gateway?.ready || state.loading || state.busy;
   $("send").disabled = disabled || !$("input").value.trim();
@@ -92,6 +116,7 @@ function renderSessions() {
 }
 export function clearSessionState() {
   ++historyVersion;
+  clearContext();
   state.sessions = [];
   state.session = "main";
   state.images = [];
@@ -142,6 +167,7 @@ export async function loadHistory() {
 }
 async function select(id) {
   if (state.busy || state.loading || !gateway.ready) return;
+  clearContext();
   state.session = id;
   navigate("chat");
   try {
@@ -157,6 +183,7 @@ async function select(id) {
 }
 export function newChat() {
   if (state.busy || state.loading) return;
+  clearContext();
   ++historyVersion;
   state.session = identifier();
   $("input").value = "";
@@ -215,6 +242,8 @@ export async function send(text, model = null) {
           scheduled = true;
           requestAnimationFrame(draw);
         }
+      } else if (event.method === "agent.context") {
+        renderContext(event.params);
       } else if (event.method === "agent.tool")
         log(
           (event.params.is_error ? "Tool failed: " : "Tool completed: ") +
