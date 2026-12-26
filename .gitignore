@@ -1,27 +1,32 @@
-/target
-*.resolved
-**/*.rs.bk
-.env
-.env.local
-
+# Rust build artifacts and generated compiler files
 /target/
-/.workbuddy-ai/
-__pycache__/
-*.py[cod]
-*.log
+*.exe
+*.pdb
+*.rlib
+*.zip
+**/*.rs.bk
+rustc-ice-*.txt
+**/mutants.out*/
+
+# IDE project files
+.idea/
+
+# Local credentials and private runtime state
 .env
 .env.*
 !.env.example
 /auth-profiles.json
 /credentials/
 /sessions/
-/ollama-zip-tail.bin
-*.exe
-*.pdb
-*.rlib
-*.zip
 /secrets/
 /.waseemos/
+/.workbuddy-ai/
+
+# Local generated artifacts and temporary reports
+__pycache__/
+*.py[cod]
+*.log
+/ollama-zip-tail.bin
 /artifacts-*.jsonl
 /stale-artifacts.json
 /dependency-audit*.json
