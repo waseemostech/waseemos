@@ -2,6 +2,10 @@
 
 This directory holds the repository?s committed JSON evidence. Historical records remain explicitly historical; their recorded test runs do not imply that the same checks passed on the current commit. `branding-provenance.json` records the original branding asset hashes.
 
+## Repository audits
+
+- [Root and configuration audit (2026-12-27)](root-config-audit-2026-12-27.md)
+
 ## Workspace and release
 
 - [verification-release.json](verification-release.json)

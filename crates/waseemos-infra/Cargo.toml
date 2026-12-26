@@ -3,7 +3,7 @@ name = "waseemos-infra"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Infrastructure primitives: gateway data-directory lock, exec approvals, device pairing and URL opening for WaseemOS"
 

@@ -3,7 +3,7 @@ name = "waseemos-media"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Media pipeline: FFmpeg/ffprobe audio and video processing plus hosted/local speech-to-text tools for WaseemOS"
 

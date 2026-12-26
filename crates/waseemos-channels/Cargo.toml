@@ -3,7 +3,7 @@ name = "waseemos-channels"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Channel adapters: WhatsApp, Telegram, Discord, Slack, Signal, iMessage, BlueBubbles"
 

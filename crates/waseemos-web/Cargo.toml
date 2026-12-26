@@ -3,7 +3,7 @@ name = "waseemos-web"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Embedded gateway Web UI assets for WaseemOS"
 

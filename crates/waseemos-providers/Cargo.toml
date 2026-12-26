@@ -3,7 +3,7 @@ name = "waseemos-providers"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "AI provider clients (Anthropic, OpenAI, Gemini, Ollama) for WaseemOS"
 

@@ -572,4 +572,4 @@ CI workflow definitions in `.github/workflows/` (`ci.yml`, `container.yml`, `sec
 
 ## License
 
-The Cargo workspace declares the MIT license.
+The project is copyright Muhammad Waseem Akram (Waseem Jutt). Use and redistribution terms are in [LICENSE](LICENSE).

@@ -3,7 +3,7 @@ name = "waseemos-types"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Shared message, tool, model, session, channel and error types for WaseemOS"
 

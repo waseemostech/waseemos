@@ -3,7 +3,7 @@ name = "waseemos-browser"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 repository.workspace = true
 description = "Browser control via Chrome DevTools Protocol for WaseemOS"
 

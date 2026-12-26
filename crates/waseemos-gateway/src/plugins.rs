@@ -474,6 +474,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repository_professional_skill_pack_manifest_and_skills_validate() {
+        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("gateway crate should be inside the workspace")
+            .to_path_buf();
+        let pack = repository.join("plugins/waseemos-professional-skills");
+        let manifest = PluginManager::read_manifest(&pack).unwrap();
+        assert_eq!(manifest.name, "waseemos-professional-skills");
+
+        let skills = waseemos_agent::skills::load_skills_from_dir(&pack).unwrap();
+        assert!(!skills.is_empty(), "repository skill pack is empty");
+        waseemos_agent::skills::validate_dependencies(&skills).unwrap();
+    }
+
+    #[test]
     fn git_sources_require_public_https_and_safe_refs() {
         assert!(validate_git_source("https://github.com/owner/repo.git", Some("main")).is_ok());
         assert!(

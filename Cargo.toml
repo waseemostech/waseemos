@@ -23,7 +23,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 authors = ["Muhammad Waseem Akram (Waseem Jutt) <03164290739>"]
-license = "MIT"
+license-file = "LICENSE"
 repository = "https://github.com/waseemostech/waseemos"
 description = "WaseemOS — Personal AI Assistant (Rust)"
 

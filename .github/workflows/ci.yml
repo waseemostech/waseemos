@@ -1,9 +1,9 @@
 name: Rust quality
 on:
   push:
-    paths: ['Cargo.*', 'crates/**', '.cargo/**', 'rust*.toml', 'clippy.toml', 'scripts/**', 'README.md', 'ARCHITECTURE.md', 'WORK.md', 'docs/**', 'Dockerfile', 'compose*.yaml', '.github/workflows/ci.yml']
+    paths: ['Cargo.*', 'LICENSE', 'crates/**', 'plugins/**', '.cargo/**', 'rust*.toml', 'clippy.toml', 'scripts/**', 'README.md', 'ARCHITECTURE.md', 'WORK.md', 'docs/**', 'Dockerfile', 'compose*.yaml', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['Cargo.*', 'crates/**', '.cargo/**', 'rust*.toml', 'clippy.toml', 'scripts/**', 'README.md', 'ARCHITECTURE.md', 'WORK.md', 'docs/**', 'Dockerfile', 'compose*.yaml', '.github/workflows/ci.yml']
+    paths: ['Cargo.*', 'LICENSE', 'crates/**', 'plugins/**', '.cargo/**', 'rust*.toml', 'clippy.toml', 'scripts/**', 'README.md', 'ARCHITECTURE.md', 'WORK.md', 'docs/**', 'Dockerfile', 'compose*.yaml', '.github/workflows/ci.yml']
   workflow_dispatch:
 concurrency:
   group: rust-${{ github.ref }}
