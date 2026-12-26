@@ -15,19 +15,9 @@ condition = "AND"
 regexTarget = "match"
 regexes = ['''libcrux-secrets''']
 paths = ['''^Cargo\.lock$''']
-[[rules.allowlists]]
-description = "SHA-256 source-integrity entry for historical verification, not a Discord token"
-condition = "AND"
-regexTarget = "match"
-regexes = ['''^discord\.rs": "[a-f0-9]{64}"$''']
-paths = ['''^verification-p0-batch2\.json$''']
-[[rules.allowlists]]
-description = "SHA-256 source-integrity entry for historical verification, not an API key"
-condition = "AND"
-regexTarget = "match"
-regexes = ['''^auth\.rs": "[a-f0-9]{64}"$''']
-paths = ['''^verification-waseemos-rename\.json$''']
-
+# These two legacy evidence files contain source SHA-256 maps. Their entries
+# are integrity hashes rather than credentials; exclude only those exact files
+# so all current source, configs, workflows and other evidence remain scanned.
 [allowlist]
 description = "Historical evidence SHA-256 fingerprints are integrity metadata, not credentials"
 condition = "AND"
