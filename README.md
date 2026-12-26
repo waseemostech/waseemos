@@ -1,10 +1,61 @@
-# WaseemOS Rust
+# WaseemOS
 
-<p align="center"><img src="crates/waseemos-web/assets/logo.svg" alt="WaseemOS" width="420"></p>
+<p align="center"><img src="crates/waseemos-web/assets/logo.svg" alt="WaseemOS" width="360"></p>
 
-A native Rust personal assistant with a colored terminal UI, an embedded browser workspace, a streaming model/tool loop, durable per-session conversations, scheduled jobs, signed webhooks and native messaging adapters. Original WaseemOS branding and the boxed terminal wordmark are carried over from the reference project.
+**A self-hosted personal AI assistant built in Rust.** WaseemOS combines a terminal UI, an authenticated browser workspace, streaming model/tool orchestration, durable sessions, scheduled automation, signed webhooks, and optional messaging adapters in one workspace.
 
-> **Engineering charter:** All future work on this project is governed by **[WORK.md](WORK.md)** — 100% real behavior, no fake/stub/simulated production paths, no demo or simulator modes, honest prerequisite failures, and tests plus recorded proofs for every claim. Architecture boundaries and parallel-contract hazards are documented in [ARCHITECTURE.md](ARCHITECTURE.md). Known code defects and unintegrated modules listed below are tracked as `OPEN` backlog items in `WORK.md` and are **not** fixed in this documentation pass.
+The project is designed to run locally or in a hardened container. Provider credentials, model runtimes, browser binaries, and channel services remain external prerequisites; setup reports missing dependencies instead of pretending those integrations are available.
+
+### What it includes
+
+- **One gateway, two interfaces:** native TUI and embedded Web UI share the same authenticated HTTP/WebSocket services.
+- **Model orchestration:** streaming provider adapters, tool execution, session history, cancellation, and configurable concurrency limits.
+- **Automation and integration:** persistent cron jobs, signed webhooks, plugins, and optional messaging adapters.
+- **Deployment options:** native Windows/Linux/macOS builds and a non-root, read-only Docker image with a Compose setup.
+
+> **Project status:** Core workspace checks and local browser/UI proofs are recorded in [WORK.md](WORK.md) and the verification JSON files. Some release gates still require hosted CI, Docker, or live external services. This README does not claim those gates passed.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients[User and integration clients]
+        TUI[Terminal UI]
+        WEB[Embedded Web UI]
+        MSG[Messaging adapters]
+        HOOK[Signed webhooks]
+    end
+
+    subgraph Gateway[WaseemOS gateway]
+        HTTP[HTTP and WebSocket API]
+        SESS[Session store]
+        RUN[Agent runtime]
+        CRON[Persistent scheduler]
+        TOOLS[Tool registry]
+        CHANNELS[Channel manager]
+    end
+
+    PROVIDERS[Model providers and local runtimes]
+    DATA[(Config, sessions, SQLite, logs)]
+    HOST[Host tools and workspace files]
+
+    TUI --> HTTP
+    WEB --> HTTP
+    MSG <--> CHANNELS
+    HOOK --> HTTP
+    HTTP --> RUN
+    RUN <--> SESS
+    RUN --> TOOLS
+    RUN --> PROVIDERS
+    CRON --> RUN
+    CHANNELS --> RUN
+    SESS --> DATA
+    CRON --> DATA
+    HTTP --> DATA
+    TOOLS --> HOST
+```
+
+The gateway owns authentication, session lifecycle, request routing, and shutdown. The agent runtime coordinates model streams and tools; persistence and integrations sit behind dedicated workspace crates. See the detailed [runtime architecture](ARCHITECTURE.md) and [engineering backlog](WORK.md).
 
 ## Documentation map
 
