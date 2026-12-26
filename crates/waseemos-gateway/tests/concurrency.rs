@@ -227,13 +227,16 @@ async fn global_limit_caps_concurrent_runs_and_rejects_overflow_with_busy() {
         });
     }
     // The first two runs reach the provider and block there, holding both permits.
-    for expected in 0..2 {
+    let mut started_calls = Vec::with_capacity(2);
+    for _ in 0..2 {
         let call = tokio::time::timeout(Duration::from_secs(10), gateway.started.recv())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(call, expected);
+        started_calls.push(call);
     }
+    started_calls.sort_unstable();
+    assert_eq!(started_calls, [0, 1]);
     // The other six are rejected immediately with BUSY while the permits are held.
     let mut busy = Vec::new();
     while busy.len() < 6 {

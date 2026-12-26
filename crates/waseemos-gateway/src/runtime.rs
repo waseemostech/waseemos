@@ -1015,7 +1015,7 @@ impl SessionStore {
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
         file.write_all(&data)?;
         file.as_file().sync_all()?;
-        file.persist(path).map_err(|e| WaseemError::Io(e.error))?;
+        file.persist(&path).map_err(|e| WaseemError::Io(e.error))?;
         #[cfg(unix)]
         if let Ok(dir) = std::fs::File::open(parent) {
             let _ = dir.sync_all();
