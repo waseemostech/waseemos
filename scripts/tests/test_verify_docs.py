@@ -114,6 +114,45 @@ class VerifyDocsTests(unittest.TestCase):
             readme.write_text(readme.read_text(encoding="utf-8").replace("max_rounds: 64", "max_rounds: 32"), encoding="utf-8")
             self.assertTrue(any("max_rounds" in error for error in verify_docs.check_agent_defaults(root)))
 
+    def test_verification_json_must_live_in_folder_and_parse(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "verification"
+            folder.mkdir()
+            (folder / "proof.json").write_text('{"status":"ok"}\n', encoding="utf-8")
+
+            errors, count = verify_docs.check_verification_layout(root)
+            self.assertEqual(errors, [])
+            self.assertEqual(count, 1)
+
+            (folder / "bom-proof.json").write_text('{"ok":true}\n', encoding="utf-8-sig")
+            (root / "verification-old.json").write_text('{}\n', encoding="utf-8")
+            (folder / "broken.json").write_text('{broken\n', encoding="utf-8")
+            errors, count = verify_docs.check_verification_layout(root)
+            self.assertEqual(count, 3)
+            self.assertTrue(any("verification-old.json" in error for error in errors))
+            self.assertTrue(any("broken.json" in error for error in errors))
+
+    def test_verification_references_must_resolve_after_move(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs").mkdir()
+            (root / "verification").mkdir()
+            for name in ("README.md", "ARCHITECTURE.md", "WORK.md"):
+                (root / name).write_text("No evidence refs.\n", encoding="utf-8")
+            (root / "docs/guide.md").write_text(
+                "`verification/missing-proof.json`\n", encoding="utf-8"
+            )
+            (root / "verification/real-proof.json").write_text("{}\n", encoding="utf-8")
+            (root / "README.md").write_text(
+                "[proof](verification/real-proof.json)\n", encoding="utf-8"
+            )
+
+            errors = verify_docs.check_verification_references(root)
+
+        self.assertEqual(len(errors), 1)
+        self.assertIn("verification/missing-proof.json", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()

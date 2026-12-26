@@ -84,4 +84,4 @@ Live end-to-end evidence (installed pack skill reaching a real model turn,
 plus 13/13 headless Microsoft Edge CDP checks against the built `waseemos`
 binary covering Plugins page install/disable/remove/ERROR DOM, qualified
 model datalists, and remembered sign-in / sign-out) is recorded in
-`verification-plugins-ui.json` (`W-P1-27`).
+`verification/verification-plugins-ui.json` (`W-P1-27`).

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ METHODS_END = "<!-- live-ws-methods:end -->"
 
 def markdown_files(root: Path) -> list[Path]:
     files = [root / name for name in DOCS]
+    files.append(root / "verification/README.md")
     files.extend(sorted((root / "docs").glob("*.md")))
     return [path for path in files if path.is_file()]
 
@@ -156,6 +158,46 @@ def check_agent_defaults(root: Path) -> list[str]:
     return errors
 
 
+def check_verification_layout(root: Path) -> tuple[list[str], int]:
+    """Keep evidence and provenance JSON organized and parseable."""
+    errors: list[str] = []
+    misplaced = [
+        path.name
+        for path in root.iterdir()
+        if path.is_file()
+        and (path.name.startswith("verification-") or path.name == "branding-provenance.json")
+        and path.suffix.lower() == ".json"
+    ]
+    for name in sorted(misplaced):
+        errors.append(f"{name}: move JSON evidence/provenance into verification/")
+
+    folder = root / "verification"
+    if not folder.is_dir():
+        return errors + ["verification/: folder is missing"], 0
+    files = sorted(folder.glob("*.json"))
+    for path in files:
+        try:
+            json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            errors.append(f"verification/{path.name}: invalid JSON: {error}")
+    return errors, len(files)
+
+
+def check_verification_references(root: Path) -> list[str]:
+    errors: list[str] = []
+    sources = markdown_files(root)
+    sources.extend(root / name for name in ("IMPLEMENTATION.md", "IMPLEMENTATION_SUMMARY.md"))
+    pattern = re.compile(r"(?<![A-Za-z0-9_./-])verification/[A-Za-z0-9._-]+\.json")
+    for source in sources:
+        if not source.is_file():
+            continue
+        text = source.read_text(encoding="utf-8")
+        for reference in sorted(set(pattern.findall(text))):
+            if not (root / reference).is_file():
+                errors.append(f"{source.relative_to(root)}: missing verification reference: {reference}")
+    return errors
+
+
 def check_backlog(root: Path) -> tuple[list[str], int]:
     errors: list[str] = []
     work = (root / "WORK.md").read_text(encoding="utf-8")
@@ -209,7 +251,10 @@ def verify(root: Path) -> tuple[list[str], dict[str, int]]:
     errors.extend(backlog_errors)
     errors.extend(check_compose_image_pins(root))
     errors.extend(check_agent_defaults(root))
-    return errors, {"documents": len(markdown_files(root)), "links": links, "methods": len(methods), "open_items": open_items}
+    verification_errors, evidence_files = check_verification_layout(root)
+    errors.extend(verification_errors)
+    errors.extend(check_verification_references(root))
+    return errors, {"documents": len(markdown_files(root)), "links": links, "methods": len(methods), "open_items": open_items, "evidence_files": evidence_files}
 
 
 def main() -> int:
@@ -223,7 +268,8 @@ def main() -> int:
     print(
         "Documentation verification passed: "
         f"{counts['documents']} files, {counts['links']} relative links, "
-        f"{counts['methods']} live WS methods, {counts['open_items']} open backlog items."
+        f"{counts['methods']} live WS methods, {counts['open_items']} open backlog items, "
+        f"{counts['evidence_files']} organized JSON evidence files."
     )
     return 0
 

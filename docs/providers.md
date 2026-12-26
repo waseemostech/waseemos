@@ -150,7 +150,7 @@ On the gateway:
 - TUI **F11** calls `waseemos_providers::login::{login,status}` directly in-process (`tui/actions.rs`); the provider form lists `codex` from the catalog like any other protocol.
 - Gateway `LoginController` (`gateway/src/login.rs`) tracks login as a background task (`start` returns immediately with `{"running":true,...}`; `status` reports `login_running`/`signed_in`/`signed_out`).
 - `control.rs::control_rpc` implements `auth.status`/`auth.login` (requiring `"provider":"codex"`), and `ws_handler::dispatch` routes them, so Web UI `#codex-status` / `#codex-login` work over `/ws` (`W-P0-01`, CLOSED; verified by `crates/waseemos-gateway/tests/auth_rpc.rs` and real binary smoke).
-- `providers.list` includes a `codex` row with `account_signed_in` reflecting the real CLI login state; the Web UI shows `SIGNED IN` / `SIGN-IN REQUIRED` and, once signed in, opens the codex editor so a model ID can be selected (`W-P1-26`, verified by `crates/waseemos-providers/tests/codex_exec.rs`, `crates/waseemos-gateway/tests/codex_catalog.rs` and `verification-codex-integration.json`).
+- `providers.list` includes a `codex` row with `account_signed_in` reflecting the real CLI login state; the Web UI shows `SIGNED IN` / `SIGN-IN REQUIRED` and, once signed in, opens the codex editor so a model ID can be selected (`W-P1-26`, verified by `crates/waseemos-providers/tests/codex_exec.rs`, `crates/waseemos-gateway/tests/codex_catalog.rs` and `verification/verification-codex-integration.json`).
 
 Consumer Antigravity account wrapping is not implemented. Qwen can use local Ollama or a compatible API; no discontinued free OAuth flow is advertised.
 
