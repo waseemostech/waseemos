@@ -77,7 +77,11 @@ The repository includes an installable pack at
 isolated browser, Windows desktop, Android devices through an already installed
 and authorized ADB, Instagram, Facebook, LinkedIn, X, Reddit, YouTube, TikTok,
 Threads, Snapchat, Pinterest, Twitch, Bluesky, Mastodon, media processing, and
-configured messaging integrations. These skills route work through tools
+configured messaging integrations. It also includes `skydive-desktop-reference`,
+which routes unfamiliar app workflows to the public Skydive Skills catalog.
+That catalog currently lists 66 apps and 4,186 CUA skills; the pack loads only
+the matching online guide instead of copying the entire catalog into every
+agent prompt. These skills route work through tools
 that the current run actually exposes; they do not add platform APIs, install
 ADB, retain social sign-ins, or make screenshots visible to a text-only model.
 
@@ -88,6 +92,9 @@ next agent request. The browser tool uses an isolated browser profile, so the
 operator must sign in there manually when a site requires an account. Public
 actions such as publishing, sending, reacting, following, deleting or buying
 still need the user's explicit approval for that specific action and target.
+The Skydive Skills project licenses original guides under CC BY 4.0 and factual
+catalog indexes under CC0 1.0; this pack links to upstream guides and does not
+redistribute their full text. Source: `https://github.com/xfey/skydive-skills`.
 
 ## Verification
 
