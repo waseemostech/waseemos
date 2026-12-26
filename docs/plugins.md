@@ -70,6 +70,25 @@ and ENABLED/DISABLED/ERROR tags, an install form taking a local source
 directory, per-pack Enable/Disable and a confirmed Remove. All actions call
 the real RPC above; failures surface as error toasts with the gateway message.
 
+## Repository professional assistant pack
+
+The repository includes an installable pack at
+`plugins/waseemos-professional-skills`. It provides guided workflows for the
+isolated browser, Windows desktop, Android devices through an already installed
+and authorized ADB, Instagram, Facebook, LinkedIn, X, Reddit, YouTube, TikTok,
+Threads, Snapchat, Pinterest, Twitch, Bluesky, Mastodon, media processing, and
+configured messaging integrations. These skills route work through tools
+that the current run actually exposes; they do not add platform APIs, install
+ADB, retain social sign-ins, or make screenshots visible to a text-only model.
+
+To load the pack, open **Plugins** in the Web UI, paste the full local path to
+`plugins/waseemos-professional-skills` into the source-directory field, and
+install it. Enable the pack if needed. Its instructions are included in the
+next agent request. The browser tool uses an isolated browser profile, so the
+operator must sign in there manually when a site requires an account. Public
+actions such as publishing, sending, reacting, following, deleting or buying
+still need the user's explicit approval for that specific action and target.
+
 ## Verification
 
 `crates/waseemos-gateway/tests/plugins_rpc.rs` exercises install/list/enable/
