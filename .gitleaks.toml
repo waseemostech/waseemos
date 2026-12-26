@@ -1,0 +1,36 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "Win32 keyboard chord in the native desktop acceptance test; not an API credential"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^CTRL\+SHIFT\+END$''']
+paths = ['''^crates/waseemos-agent/src/tools/desktop/native/tests\.rs$''']
+[[rules.allowlists]]
+description = "Rust crate name in Cargo.lock, not a credential"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''libcrux-secrets''']
+paths = ['''^Cargo\.lock$''']
+[[rules.allowlists]]
+description = "SHA-256 source-integrity entry for historical verification, not a Discord token"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^discord\.rs": "[a-f0-9]{64}"$''']
+paths = ['''^verification-p0-batch2\.json$''']
+[[rules.allowlists]]
+description = "SHA-256 source-integrity entry for historical verification, not an API key"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^auth\.rs": "[a-f0-9]{64}"$''']
+paths = ['''^verification-waseemos-rename\.json$''']
+
+[allowlist]
+description = "Historical evidence SHA-256 fingerprints are integrity metadata, not credentials"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''(?:discord\.rs|auth\.rs)": "[a-f0-9]{64}"''']
+paths = ['''^verification-(?:p0-batch2|waseemos-rename)\.json$''']

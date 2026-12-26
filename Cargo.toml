@@ -1,0 +1,141 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/waseemos-types",
+    "crates/waseemos-config",
+    "crates/waseemos-logging",
+    "crates/waseemos-utils",
+    "crates/waseemos-infra",
+    "crates/waseemos-providers",
+    "crates/waseemos-agent",
+    "crates/waseemos-gateway",
+    "crates/waseemos-channels",
+    "crates/waseemos-cli",
+    "crates/waseemos-tui",
+    "crates/waseemos-browser",
+    "crates/waseemos-media",
+    "crates/waseemos-memory",
+    "crates/waseemos-web",
+    "crates/waseemos-skills",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Muhammad Waseem Akram (Waseem Jutt) <03164290739>"]
+license = "MIT"
+repository = "https://github.com/waseemjutt814/waseembot-rust"
+description = "WaseemOS — Personal AI Assistant (Rust)"
+
+[workspace.dependencies]
+# Async Runtime
+tokio = { version = "1", features = ["full"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde-saphyr = "2"
+json5 = "0.4"
+
+# HTTP
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "multipart"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
+
+# WebSocket
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+
+# CLI
+clap = { version = "4", features = ["derive", "env", "string"] }
+
+# TUI
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
+crossterm = "0.29"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter", "chrono"] }
+
+# Error Handling
+thiserror = "2"
+anyhow = "1"
+
+# Crypto & Encoding
+base64 = "0.22"
+sha2 = "0.10"
+
+# Identifiers
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Database
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+# Regex
+regex = "1"
+
+# File system
+notify = "8.2"
+tempfile = "3"
+
+# Image
+image = "0.25"
+
+# Cron
+cron = "0.13"
+
+# Telegram
+teloxide = { version = "0.17", default-features = false, features = ["rustls", "ctrlc_handler"] }
+
+# Discord
+twilight-gateway = "0.16"
+twilight-http = "0.16"
+twilight-model = "0.16"
+
+
+
+# Async trait
+async-trait = "0.1"
+
+# Streams
+tokio-stream = "0.1"
+bytes = "1"
+
+# Testing
+
+# Internal crates
+waseemos-types = { path = "crates/waseemos-types" }
+waseemos-config = { path = "crates/waseemos-config" }
+waseemos-logging = { path = "crates/waseemos-logging" }
+waseemos-utils = { path = "crates/waseemos-utils" }
+waseemos-infra = { path = "crates/waseemos-infra" }
+waseemos-providers = { path = "crates/waseemos-providers" }
+waseemos-agent = { path = "crates/waseemos-agent" }
+waseemos-gateway = { path = "crates/waseemos-gateway" }
+waseemos-channels = { path = "crates/waseemos-channels" }
+waseemos-cli = { path = "crates/waseemos-cli" }
+waseemos-tui = { path = "crates/waseemos-tui" }
+waseemos-browser = { path = "crates/waseemos-browser" }
+waseemos-media = { path = "crates/waseemos-media" }
+waseemos-memory = { path = "crates/waseemos-memory" }
+waseemos-web = { path = "crates/waseemos-web" }
+waseemos-skills = { path = "crates/waseemos-skills" }
+
+# Browser Automation
+chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes"] }
+
+# Search & Memory
+tantivy = "0.27"
+
+
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Native protocol/generated code has large debug artifacts on constrained machines.
+[profile.dev]
+debug = 0
+incremental = false

@@ -1,0 +1,226 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 1 offline proof: W-P1-01, W-P1-02, W-P1-03, W-P1-04, W-P1-05, W-P1-06",
+  "date_utc": "2026-12-25T00:04:06Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-gateway/src/protocol.rs": "cdf836c82e69f85e7d704a52a9ffc43515e03f37137eb47a8028db617ab2a7cf",
+      "crates/waseem-gateway/src/ws_handler.rs": "9513ff43bf495220b0da325e01176b2b5783a04701658dde6f9007665d2c5df8",
+      "crates/waseem-gateway/src/runtime.rs": "2b3c1f9232c41ab08dddbcec0390680c94461d3e016ecc3641f7f2d044be004a",
+      "crates/waseem-gateway/src/broadcast.rs": "a1f00861ad0bb1985a399b851755f7fb0ff95737e740c104bdf28aa44c527366",
+      "crates/waseem-gateway/src/lib.rs": "8e12ffca0c6438354f0aee3e07cf071d373f14ff592b877c237b9214dc5dbf70",
+      "crates/waseem-gateway/src/server.rs": "bed3fa0c839afc4eb1acde4b90f24203a0ffdcc4d74bd08f6270a9e1caad7ba2",
+      "crates/waseem-gateway/tests/protocol_sync.rs": "94aa987f7121a0b9eb0e4d557bee9b584b63ed8080bdc5b938b2f44e45e4c51c",
+      "crates/waseem-gateway/tests/concurrency.rs": "c8bdadd8f7dd3eb06aa22e5ec0447ff81b58a8ecf8f7c7048d83648d0897ca60",
+      "crates/waseem-gateway/tests/fixtures/session-v2-legacy.json": "712fc9da06a067da4bfacc2ea19b1f1c1512fdf5c0c636351d25bab7a75c8139",
+      "crates/waseem-types/src/tool.rs": "6f1a7224a2efe3994e5eb223da06ce2a319aa5f73cc1402fe5ba7bb5e63a0d18",
+      "crates/waseem-types/src/lib.rs": "9a9afcee41079365a38a7b797b5a2d52f0d1bcd13ee7e92e0320d4340cd8539f",
+      "crates/waseem-types/src/channel.rs": "dd9b2c416611be85a6fa9ddba915b0ba52e4247b6b9e2d3d9b24b181ef17083b",
+      "crates/waseem-types/src/session.rs": "eafa3727308ea8b1fa5ff42fe89c78ea02ee90fead0e531c9cc94f0835741464",
+      "crates/waseem-agent/src/tools/mod.rs": "b6bc49414df2bbfe24eca449f825afd79e7df0dedd2c357aed89630a6b43bd33",
+      "crates/waseem-agent/src/lib.rs": "daf3583aab7106e9945af3cc57eef4231b8aa23a5f8434f946397470f28d2f3c",
+      "crates/waseem-config/src/schema.rs": "1861c856c4e0774b0887022d5e5018e27442f0e3f92254cbd5adb8f194df1323",
+      "crates/waseem-config/src/validation.rs": "ff37b521103a3b93d47a8888f9e59e4e0f3ecfbd2387c56415a9e1f8b8a23f08",
+      "crates/waseem-infra/src/lib.rs": "df2d23a6dba0073073ac0673946bfcf159238990372e34baea30cf798496c173",
+      "Cargo.toml": "a6e72c902df3064b7420e1e1f2ecb09c269ad4ea00d38a81b1047eb2a6c95713",
+      "Cargo.lock": "feaeaa520301d02f58503483356805a8a7e9ded357f8e23ba44eac6c914ca2c2",
+      "scripts/check-deps.py": "5af8aa5eb41db4edbf6451173624a7cdd297d7e7427e50da5cdaa0b53c740bfa"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 99561984,
+    "sha256": "5e4362380b9079cb11a87d0c98c5f1027a51389095a6fd5fe85d9ee831b395e3"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff after cargo fmt)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 39,
+        "passed": 222,
+        "failed": 0,
+        "ignored": 4,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1_test.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0,
+        "cargo_lock_packages_before": 705,
+        "cargo_lock_packages_after": 691,
+        "waseem_utils_manifest_dependents_after": [
+          "waseem-channels",
+          "waseem-infra"
+        ]
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python - (removed waseem-infra module paths and login-shell env var references across crates/**/*.rs and docs)",
+      "exit_code": 0,
+      "observed": {
+        "removed_reference_hits": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "observed": {
+        "lock_packages": 691,
+        "waseem_packages": 16,
+        "fixture_sha256_ok": 10,
+        "fixture_sha256_bad": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "observed": {
+        "auth_status_over_ws_ok_true": true,
+        "auth_status_unrouted_over_ws": false,
+        "cron_delete_missing_returns_true": true,
+        "graceful_shutdown_exit_0": true,
+        "secrets_absent_from_logs": true,
+        "binary_sha256_matches_build": true
+      },
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 85,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-gateway --test protocol_sync --locked",
+      "exit_code": 0,
+      "passed": 3,
+      "covers": "W-P1-01 (golden frame round-trip, README method table == LIVE_METHODS == live socket probes, removed names rejected)"
+    },
+    {
+      "command": "cargo test -p waseem-gateway --test concurrency --locked",
+      "exit_code": 0,
+      "passed": 2,
+      "covers": "W-P1-02 (N=8 sessions with limit 2 peak <= 2 + BUSY overflow; disconnect mid-run releases permit without leak)"
+    },
+    {
+      "command": "cargo test -p waseem-types --locked",
+      "exit_code": 0,
+      "passed": 20,
+      "covers": "W-P1-02 (ToolPolicy exact/'*'/deny-overrides-allow/literal non-glob matrix)"
+    },
+    {
+      "command": "cargo test -p waseem-config --locked",
+      "exit_code": 0,
+      "passed": 13,
+      "covers": "W-P1-02 (max_concurrent_runs 1..=64 validation)"
+    },
+    {
+      "command": "cargo test -p waseem-gateway --lib --locked",
+      "exit_code": 0,
+      "passed": 26,
+      "covers": "W-P1-03 (legacy v2 session fixture loads intact, SessionState.key origin derivation, quarantine policy)"
+    },
+    {
+      "command": "cargo test -p waseem-infra --locked",
+      "exit_code": 0,
+      "passed": 5,
+      "covers": "W-P1-04 (remaining exec_approvals unit tests after deleting 11 uncalled modules)"
+    },
+    {
+      "command": "cargo test -p waseem-agent --locked",
+      "exit_code": 0,
+      "passed": 17,
+      "ignored": 2,
+      "covers": "W-P1-06 (runner/tools after deleting chunker/model_selection/subagent)"
+    },
+    {
+      "command": "cargo test -p waseem-utils --locked",
+      "exit_code": 0,
+      "passed": 16,
+      "covers": "W-P1-05 (utils retained and still used by channels/infra via secrets module)"
+    },
+    {
+      "command": "cargo test -p waseem-cli --locked",
+      "exit_code": 0,
+      "passed": 4,
+      "covers": "W-P1-05 (CLI compiles/tests after manifest pruning)"
+    }
+  ],
+  "scope_proven": [
+    "Single canonical /ws protocol in waseem-gateway/src/protocol.rs: 38-variant Method enum with exhaustive dispatch, LIVE_METHODS (38) kept in sync with README table and real socket probes, typed ErrorCode/RpcSuccess/RpcFailure/RpcNotification/BroadcastFrame; stale waseem-types::protocol module deleted (W-P1-01)",
+    "Single ToolPolicy in waseem-types governs ToolRegistry (exact name or '*' only, deny wins) and agents.defaults.max_concurrent_runs (default 4, validated 1..=64) drives a real GatewayState run_slots Semaphore with Overloaded -> WS BUSY / HTTP 503; AgentConcurrency deleted (W-P1-02)",
+    "Orphan gateway modules (node_registry, hooks, control_ui, session_fs, session_types, session_manager), GatewayServer::start/start_with_config wrappers and GatewayError deleted; SessionState.key derives real origin (session_key_for) and pre-change v2 session fixture loads intact (W-P1-03)",
+    "waseem-infra reduced to 4 modules with production callers (gateway_lock, open_url, exec_approvals, device_pairing); 11 uncalled modules deleted; .env never auto-loaded and no login-shell import exists; dotenvy/mdns-sd removed; zero references to removed module paths or env vars remain (W-P1-04)",
+    "Unused dependency pruning across 14 crate manifests plus root workspace deps; scripts/check-deps.py reports 0 unused dependency findings and 0 unused workspace deps; Cargo.lock reduced 705 -> 691 packages; crate descriptions corrected; waseem-utils kept because waseem-channels and waseem-infra use waseem_utils::secrets (W-P1-05)",
+    "EmbeddedBlockChunker, ModelSelection and SubagentRegistry modules and exports deleted from waseem-agent; README/ARCHITECTURE updated (W-P1-06)",
+    "Docs updated (README, ARCHITECTURE, docs/operations.md, docs/providers.md, WORK index/archive) and stale P0-era statements (--force bypass, session corruption abort, dropped-future loss) corrected"
+  ],
+  "scope_not_proven": [
+    "Live hosted AI model inference (all provider tests use local SSE fixtures or scripted queues)",
+    "Live messaging channels, real Docker/Trivy/Gitleaks/cargo audit (docker CLI absent from PATH)",
+    "Browser CDP probes (ui_probe/agent_settings_probe)",
+    "The 4 #[ignore] external tests (real desktop, real browser x2, live Ollama)",
+    "agents.defaults.sandbox inert field and remaining inert config fields are still tracked under OPEN W-P1-08"
+  ],
+  "live_external_checks": []
+}

@@ -1,0 +1,127 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 6 offline proof: W-P1-15 (truthful ChannelKind capability metadata and unsupported channel gating)",
+  "date_utc": "2026-12-25T02:49:22Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-types/src/channel.rs": "f7a94e8906572f68b6d742321a580db9c58e8a113540c5eff823aabc9d1e835b",
+      "crates/waseem-gateway/src/ws_handler.rs": "f0255a73da6542b7fc8fe0667ee665c113c6fa226fdf55bf8b2fd0f8f0c69bf2",
+      "crates/waseem-gateway/tests/channel_capabilities.rs": "d5def3ca935e0884d9ced91114c89af99c667021287eb5c3fc202844bfe2fbce"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 100166656,
+    "sha256": "9bf364168930ebc66f4f26b25dd44eac247dbcf597fdecebc15121f7d4760faf"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 48,
+        "passed": 297,
+        "failed": 0,
+        "ignored": 6,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1g_test.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1g_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1g_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; exit 0"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 92,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "updated with observed counts after final docs run"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-types --lib channel::tests",
+      "exit_code": 0,
+      "passed": 5,
+      "covers": "W-P1-15: exhaustive 17-variant adapter/capability test; has_network_adapter true iff in ADAPTER_CHANNELS (7); supports_media only Whatsapp/Telegram/Discord/Slack/Signal; supports_groups those 5 + BlueBubbles; reactions/typing false; metadata-only max_message_length 0"
+    },
+    {
+      "command": "cargo test -p waseem-gateway --test channel_capabilities",
+      "exit_code": 0,
+      "passed": 1,
+      "covers": "W-P1-15: real /ws socket rejects pairing.approve (matrix, cli), channels.stop (matrix), gateway.send (matrix, webchat) with 'no network adapter'; pairing.json receives no grant; supported-but-unregistered telegram keeps distinct not-connected error"
+    }
+  ],
+  "scope_proven": [
+    "ChannelKind::ADAPTER_CHANNELS + has_network_adapter() truthfully expose the exact 7 wired adapters; supports_media/supports_groups/supports_reactions/supports_typing/max_message_length aligned with actual adapter implementations; WS pairing.approve, channels.stop and gateway.send reject unsupported kinds before any state mutation or outbound call",
+    "Webchat/Cli/Tui and the 7 metadata-only variants retained for serde and legacy SessionState.key backward compatibility, documented with has_network_adapter() == false"
+  ],
+  "scope_not_proven": [
+    "Live hosted AI inference, live messaging channels, Docker/Trivy/Gitleaks/cargo audit (docker CLI absent), CDP browser probes, and the 6 #[ignore] external tests"
+  ],
+  "live_external_checks": []
+}

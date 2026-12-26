@@ -1,0 +1,138 @@
+{
+  "schema_version": "waseembot-verification-v1",
+  "title": "P0 batch 2 offline proof: W-P0-02, W-P0-07, W-P0-08, W-P0-10",
+  "date_utc": "2026-12-24T22:47:45Z",
+  "working_directory": "D:/waseembot-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-gateway/src/runtime.rs": "347b31ddf95bf590613bec075f1390191aef8b0e4c387b0c57b1935405ddd241",
+      "crates/waseem-gateway/src/ws_handler.rs": "95f53bd2e710b39c32ffd5a2300cf80f2db3dc01834ee9975e4d4b36b5476053",
+      "crates/waseem-gateway/src/server.rs": "3fc34d537e377ee0e4d81066d261f36f831c0bbcd42a4c217aafc01b2cfe9fd2",
+      "crates/waseem-gateway/src/client.rs": "70aa99963124b07cd864961a59e53580cc24074b13cae735d52057af49bec9f4",
+      "crates/waseem-gateway/src/control.rs": "06c64963327672fae78b529200564cb506f0743812c83a0e9acf068c67acfe42",
+      "crates/waseem-gateway/src/service.rs": "e164dd015d025d17f99e393cd9f5952a875cbd304153395683e55b558dd7dd68",
+      "crates/waseem-channels/src/bluebubbles.rs": "a6344ecf7a7011ffedf76712a80d3949f11e13c0aebf8e9a708aa4cb46c48522",
+      "crates/waseem-channels/src/telegram.rs": "509cabdd8a6a6195a680b9a8afaba75e4f67c8600cbac46144b4420b5fdf7991",
+      "crates/waseem-channels/src/discord.rs": "411679d634ff369d961a3587858668aaecbaada28d83aa04484779be383aadf5",
+      "crates/waseem-channels/src/slack.rs": "5af53236f44c0489377393f4333415bdde3129fdf91f6c4c4daf283090452ed3",
+      "crates/waseem-channels/src/whatsapp.rs": "609a6ef50ccae80a0f57034d8b344d10b0f825dea0e5247254368024da7f2d45",
+      "crates/waseem-channels/src/signal.rs": "7ee3c80561f1665120aab364a7f0b3bf20c1249e398594a76957e0c7e36b02b9",
+      "crates/waseem-channels/src/imessage.rs": "43114bb94e45d67046e4556f84262acb038d21201e02ce04f219b8fa7202090d",
+      "crates/waseem-infra/src/exec_approvals.rs": "02c10bcdc784a6cc3d1d53ac61658bf1049252c84ec8760e0ca930fc89c6c9b0",
+      "crates/waseem-agent/src/tools/mod.rs": "05998fe0290dcbafb32d91e8acf49a5756d1dc81cdeee2eac3a8b79530a72b10",
+      "crates/waseem-agent/src/runner.rs": "4939a31a6d93cb0798201c2cfb2ee8598468bfd2dd0b20b174b2660a149f1dee",
+      "crates/waseem-types/src/channel.rs": "2e927811fc7d85884eb9180257f7df821e66078295738a1e6917a59ba1281362",
+      "crates/waseem-types/src/session.rs": "eafa3727308ea8b1fa5ff42fe89c78ea02ee90fead0e531c9cc94f0835741464",
+      "crates/waseem-types/src/message.rs": "9cc85b012114e4b42573d04aa2e46d909f146f307b09fe586118e8977ba06b5a",
+      "crates/waseem-config/src/schema.rs": "5e6d464cdc902f5b298844bb0c0762fed5636915cd8500f4732edb4fa373c8f6"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseembot.exe",
+    "bytes": 99504128,
+    "sha256": "bb239a722c52d5162e05d6f0573e66e7b2255d8efacd081a21790f148268e991"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {"suites": 37, "passed": 224, "failed": 0, "ignored": 4, "non_ok_suites": []},
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/test_workspace.log"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/clippy.log"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/build_workspace.log"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/web_static.log"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "observed": {
+        "auth_status_over_ws_ok_true": true,
+        "auth_status_unrouted_over_ws": false,
+        "cron_delete_missing_returns_true": true,
+        "graceful_shutdown_exit_0": true,
+        "secrets_absent_from_logs": true,
+        "binary_sha256_matches_build": true
+      },
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/smoke.log"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {"links_checked": 83, "items": 42, "failures": 0},
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/verify_docs.log"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    }
+  ],
+  "targeted_regression_tests": [
+    {"command": "cargo test -p waseem-gateway --test abort_and_recovery --locked", "exit_code": 0, "passed": 2, "covers": "W-P0-02"},
+    {"command": "cargo test -p waseem-gateway --lib --locked (sender_policy_tests mention metadata + restart finalization + client idle timeout)", "exit_code": 0, "passed": 21, "covers": "W-P0-02, W-P0-07"},
+    {"command": "cargo test -p waseem-channels --locked (telegram/discord/slack mention unit tests, bluebubbles unit tests)", "exit_code": 0, "passed": 28, "covers": "W-P0-07, W-P0-08"},
+    {"command": "cargo test -p waseem-channels --test bluebubbles_http --locked", "exit_code": 0, "passed": 4, "covers": "W-P0-08"},
+    {"command": "cargo test -p waseem-channels --test secret_scrub --locked", "exit_code": 0, "passed": 3, "covers": "W-P0-05, W-P0-08"},
+    {"command": "cargo test -p waseem-infra --locked (exec_approvals unit tests)", "exit_code": 0, "passed": 17, "covers": "W-P0-10"},
+    {"command": "cargo test -p waseem-gateway --test exec_approvals_ws --locked", "exit_code": 0, "passed": 5, "covers": "W-P0-10"},
+    {"command": "cargo test -p waseem-agent --locked", "exit_code": 0, "passed": 17, "ignored": 2, "covers": "W-P0-02, W-P0-10"}
+  ],
+  "scope_proven": [
+    "Offline unit/integration tests, strict Clippy, rustfmt, full workspace build on rustc 1.99.1",
+    "Real spawned waseembot.exe over loopback TCP HTTP + RFC 6455 WebSocket with isolated temp WASEEMBOT_HOME (33/33 smoke checks)",
+    "Durable turn journaling: detached per-run writer persists checkpoints (atomic rename) and finalizes dropped futures with interrupted: true, is_processing: false and synthetic error tool_result for orphaned tool calls; restart finalizes is_processing sessions; real write tool marker persists across abort and abrupt socket drop (W-P0-02)",
+    "Cooperative agent.abort RPC on the paused socket, abort_all_runs on gateway.stop/service stop, SessionWriteConflict on sessions.reset/delete/patch during active runs, GatewayClient idle timeout aligned to response_timeout_secs + 30 (W-P0-02)",
+    "Structured group mentions: mentioned_bot metadata trusted in Mention mode, literal fallback only when absent; Telegram UTF-16 entity parsing/reply-to-bot, Discord native mention IDs, Slack app_mention/<@UBOT>; sender_id populated across adapters (W-P0-07)",
+    "BlueBubbles adapter over upstream-verified routes and camelCase payloads, verbatim group GUID routing, bounded SeenCache, per-chat cursors, poll health + Reconnecting, bounded start/stop/Drop, websocket_password removed, supports_groups true; local axum HTTP fixture proves polling, routing, failure health, stop silence and auth-failure scrubbing (W-P0-08)",
+    "Execution approval flow: pending approval broadcast over /ws, same-socket exec.approvals.list/resolve while agent.send is paused, server-derived resolved_by, one-time command+cwd-bound consume, replay/tamper rejection, deny/abort/expiry outcomes as explicit tool errors, JSONL audit trail with command_hash and scrubbed command, 4 unit + 5 real /ws integration tests (W-P0-10)",
+    "Docs updated (README, ARCHITECTURE, WORK index/archive) and verify-docs.py exit 0 (83 links, 42 items, 0 failures)"
+  ],
+  "scope_not_proven": [
+    "Live hosted AI model inference (all provider tests use local SSE fixtures or scripted queues)",
+    "Live Telegram/Discord/Slack/WhatsApp/Signal/iMessage/BlueBubbles accounts and servers (BlueBubbles verified against upstream source + local HTTP fixture only)",
+    "Browser CDP cancel-click / approval-UI acceptance (no Chromium/Edge CDP probe run in this pass)",
+    "Real 120-second approval TTL wait in the WebSocket test (expiry was driven via expire_pending, the same method the tool TTL deadline invokes; the real 1-second TTL path is covered by exec_approvals unit tests)",
+    "Docker / Trivy / Gitleaks / cargo audit",
+    "The 4 #[ignore] external tests (real desktop, real browser x2, live Ollama)"
+  ],
+  "live_external_checks": []
+}

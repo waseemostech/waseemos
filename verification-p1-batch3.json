@@ -1,0 +1,163 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 3 offline proof: W-P1-08 (strict config, inert fields removed, unified defaults) and W-P1-25 (removed, not retained)",
+  "date_utc": "2026-12-25T01:40:01Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-config/src/schema.rs": "b3d850ddb61cccd511290076e951a12ec785da04fc31dd6001ebf31b8a7b7d90",
+      "crates/waseem-config/src/validation.rs": "686d36b6fc95e25a7ee33993143e1e1584954c1f77b1cc49f3f367cb739fa748",
+      "crates/waseem-config/src/lib.rs": "26d247870a25d76b93eac2c1e62bf7125fb406f3750374cba5e1c636d3ba8e0c",
+      "crates/waseem-config/src/io.rs": "78b37fd2378e9ff121c77c45c711a382ffd570d98dc28a62abedbfbc40a19ffa",
+      "crates/waseem-config/tests/config_strictness.rs": "e4379dcd28f4268785ce04169e71d55aaab11924ff8c5efedf43b6d62d83ab38",
+      "crates/waseem-types/src/session.rs": "ab3ad4a16e5fbb48cc3ebccf93ddc81b20e3c641cf00a4c6a1dd3c5bcf7823e4",
+      "crates/waseem-channels/src/signal.rs": "81c06ee74f0c0de89c5333da2783e4da1e2d8b017dda84ba7ceeb81ebfbe4ef4",
+      "crates/waseem-cli/src/onboarding.rs": "62adddcaeb6d834282022772b2d234315137eb2512c3f98392dec27a44cfc091",
+      "crates/waseem-cli/src/launch.rs": "955ff0d6cff1e699048482215e607fc701a30251618a96d7cd9a977d11ec562a",
+      "crates/waseem-tui/src/settings.rs": "ad5ceaa6ebd9d55d26345a7df3fc7daaa521ebefbebd85fa95fa3d7ec94f2fbe",
+      "crates/waseem-providers/src/factory.rs": "81edeb255aa3551e69bc3f6480a5fca791862dd98c71fb3b2ea6d7489161b037"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 100266496,
+    "sha256": "f81c9082970c322b22ec0d59d1df9ceebb6a47853aa29307c72aa55c9512d7e4"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 44,
+        "passed": 276,
+        "failed": 0,
+        "ignored": 6,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1c_test2.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1c_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1c_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0,
+        "cargo_lock_packages": 691
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "observed": {
+        "lock_packages": 691,
+        "waseem_packages": 16,
+        "fixture_sha256_ok": 10,
+        "fixture_sha256_bad": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 86,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "updated with observed links_checked after final run"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-config --test config_strictness",
+      "exit_code": 0,
+      "passed": 4,
+      "covers": "W-P1-08: typo key max_token fails naming field + file path; 14 removed inert field cases rejected as unknown keys and absent from serialized defaults; explicit 70-key reviewed field inventory equality; configs/*.json parse/round-trip/save without key loss; defaults equivalence with waseemosConfig::default()"
+    },
+    {
+      "command": "cargo test -p waseem-types --lib",
+      "exit_code": 0,
+      "passed": 21,
+      "covers": "W-P1-08: legacy SessionState JSON carrying queue_mode and activation still deserializes and re-serializes without those keys"
+    },
+    {
+      "command": "cargo test -p waseem-tui --lib",
+      "exit_code": 0,
+      "passed": 14,
+      "covers": "W-P1-08: GatewayForm::from_config -> apply -> save_config -> load_config round-trip under deny_unknown_fields"
+    },
+    {
+      "command": "cargo test -p waseem-cli --locked",
+      "exit_code": 0,
+      "passed": 5,
+      "covers": "W-P1-08: first-launch prepare_terminal config saves/reloads under strict schema (plus onboarding/gateway lock tests)"
+    },
+    {
+      "command": "cargo test -p waseem-providers --lib",
+      "exit_code": 0,
+      "passed": 13,
+      "covers": "W-P1-08: create_provider rejects region on non-Bedrock and accepts explicit Bedrock api_format with region"
+    }
+  ],
+  "scope_proven": [
+    "Every waseem-config struct now uses #[serde(default, deny_unknown_fields)]; unknown/misspelled keys fail load_config with field name and file path; save_config round-trips never silently drop keys (proven over configs/*.json, TUI saved form config and first-launch config)",
+    "Removed inert fields: gateway.verbose, gateway.auth.allow_tailscale, gateway.tailscale.* (TailscaleConfig deleted), browser.color/control_url, agents.defaults.queue_mode (QueueMode deleted), SessionState.queue_mode and SessionState.activation, agents.defaults.sandbox (SandboxConfig deleted), groups on whatsapp/telegram/imessage, telegram.webhook_url, discord.guilds, signal.auto_reconnect/reconnect_delay_secs/max_reconnect_attempts (removed from SignalChannelConfig too). Tailscale validation rules deleted. ProviderConfig.region rejected for non-Bedrock in create_provider. Dead defaults.rs deleted so waseemosConfig::default() is the single defaults source.",
+    "W-P1-25 closed as removed per its own closure rule: waseem-infra tailscale.rs and ssh_tunnel.rs deleted in W-P1-04 and their config fields deleted in W-P1-08, so no disable_funnel/exit_on_forward_failure/tunnel lifecycle promises exist in code or config",
+    "SessionState intentionally keeps unknown-key tolerance so pre-change session files with removed queue_mode/activation keys still load"
+  ],
+  "scope_not_proven": [
+    "Breaking config upgrade on a user's existing config that contains removed keys: such files now fail at startup with an explicit unknown-field error naming the removed key (documented in README); tested with synthetic files containing those keys",
+    "Live hosted AI inference, live messaging channels, Docker/Trivy/Gitleaks/cargo audit (docker CLI absent), CDP browser probes, and the 6 #[ignore] external tests"
+  ],
+  "live_external_checks": []
+}

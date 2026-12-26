@@ -1,0 +1,252 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "W-P1-27 plugin skill packs, qualified model selects and remembered Web sign-in",
+  "date_utc": "2026-12-25T20:28:07Z",
+  "reconstructed": false,
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "key_files_sha256": {
+      "crates/waseem-gateway/src/plugins.rs": "6960e570d36a7d456481f526b48b27e2ae64913eda3b3d5bfebf3d5a68726293",
+      "crates/waseem-gateway/src/settings.rs": "2a4da37be1bd3f5bb2ca7d86bb3ad7de3fb68a312d3c97aac554a8571d6df656",
+      "crates/waseem-providers/src/ollama.rs": "798415fdb1c41de89412305cd365195b34e1aadb67da9859276ee821c6d96a01",
+      "crates/waseem-agent/src/skills.rs": "68d70084fb760b3fc8c7b246887d8d97431702b6a92f4c4a4ef7b209692d7151",
+      "crates/waseem-web/assets/features/plugins.js": "bf97f7b92295ce5a5743f651b3ec50c0f3ba2f7fdf67dcb6239806989445efe8",
+      "crates/waseem-web/assets/features/providers.js": "19b0ec8efcc12596a56b0f2309e79a28156f3af330bc818b92eb1c7435ed47f6",
+      "crates/waseem-web/assets/app.js": "f84fb26377684527430effd30124108e561481efb95c92ab295f89f454e4a668",
+      "crates/waseem-gateway/tests/plugins_rpc.rs": "fe9c4adb675f361e01bfaae10dbcd19a97e3350b282f2c5f67fd5ad12bca0d97",
+      "crates/waseem-gateway/tests/codex_catalog.rs": "a83fa96988137756904f0cdd902d576d34dd381bad537fb483ffa2783377783b",
+      "target/plugins-ui-browser-dom.json": "d80c152e165f7f306a578fe7ee359180de9bc61bc713ed304a88d25b08afccfd",
+      "target/plugins-ui-browser.png": "578d0897c25e850509a2390b732a00f10b428373e1e2a89d84c956cbf3cd1261"
+    }
+  },
+  "offline_gates_observed": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suite_result_lines": 53,
+        "passed": 326,
+        "failed": 0,
+        "ignored": 7
+      },
+      "log": "target/logs/full_test_final.log",
+      "note": "Re-run on the final source tree after all Rust edits. 7 ignored are pre-existing opt-in live external tests (e.g. live Ollama / live Codex)."
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "log": "target/logs/clippy.log",
+      "note": "Zero Clippy warnings/errors; only Cargo's proc-macro-error2 v2.0.1 future-incompat note."
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "crates_checked": 16,
+      "unused_dependency_findings": 0,
+      "workspace_dep_unused_by_crates": 0
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "note": "Recorded after verification-plugins-ui.json and verification-p1-09-cron.json were written and WORK.md closed both items."
+    }
+  ],
+  "plugin_model_turn_and_protocol_tests": [
+    {
+      "binary": "tests/plugins_rpc.rs",
+      "passed": 2,
+      "failed": 0,
+      "covers": [
+        "plugin_packs_install_enable_and_remove_over_real_ws: real GatewayService + /ws install/list/set_enabled/remove, on-disk manifest & SKILL.md checks, duplicate install, empty pack, invalid name, missing params, remove nonexistent.",
+        "plugin_skills_reach_model_prompt_and_broken_packs_never_break_runs: real loopback HTTP OpenAI-compatible provider captures POST /v1/chat/completions bodies. Enabled pack SKILL.md marker reaches real request messages; disabled pack excluded; corrupted enabled SKILL.md surfaces plugins.list error and is skipped without failing the run; workspace/pack same-name skill fails with 'is provided twice' and zero model calls spent."
+      ]
+    },
+    {
+      "unit_tests": [
+        "plugins::tests::enabled_skills_skips_disabled_and_malformed_packs",
+        "plugins::tests::failed_install_removes_partial_destination (symlink creation confirmed permitted on this host, so partial-copy cleanup branch actually ran and clean reinstall succeeded)",
+        "waseem-agent skills::tests::merge_appends_and_rejects_duplicate_names"
+      ]
+    },
+    {
+      "binary": "tests/codex_catalog.rs",
+      "passed": 1,
+      "failed": 0,
+      "covers": "providers.list codex row truthful account_signed_in and qualified codex/<slug> model options from real CODEX_HOME/models_cache.json"
+    }
+  ],
+  "browser_dom_evidence": {
+    "browser": {
+      "product": "Edg/159.0.4402.78",
+      "revision": "@61046c966d521af1a09faa023fb22cbcbb7fe70e",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+    },
+    "method": "Real headless Microsoft Edge launched with --remote-debugging-port and isolated --user-data-dir, driven over CDP by Node 22 native WebSocket against the real built target/debug/waseemos.exe binary (gateway --config with auth.mode=token) and a real loopback SSE provider. Zero simulated browser or mocked RPCs.",
+    "checks_passed": 13,
+    "checks_total": 13,
+    "checks": [
+      {
+        "name": "real gateway binary serves HTTP with token auth enabled",
+        "ok": true
+      },
+      {
+        "name": "initial load with token auth opens the real sign-in dialog",
+        "ok": true
+      },
+      {
+        "name": "failed sign-in never persists credentials to localStorage",
+        "ok": true,
+        "detail": {
+          "stored": null,
+          "dialogOpen": true
+        }
+      },
+      {
+        "name": "successful sign-in with Remember this sign-in stores credentials in localStorage",
+        "ok": true
+      },
+      {
+        "name": "page reload auto-signs-in from remembered credentials (dialog stays closed, checkbox + token restored)",
+        "ok": true
+      },
+      {
+        "name": "model datalist entries are all qualified provider/model IDs and include active model",
+        "ok": true,
+        "detail": {
+          "active": "local-openai/e2e-fixture",
+          "headerOptions": [
+            "local-openai/e2e-fixture",
+            "codex/gpt-reserve",
+            "codex/gpt-6-luna",
+            "codex/gpt-5.6-terra",
+            "codex/gpt-5.6-luna",
+            "codex/codex-auto-review"
+          ],
+          "providerOptions": [
+            "local-openai/e2e-fixture"
+          ]
+        }
+      },
+      {
+        "name": "Plugins page navigation loads real plugins.list catalog and shows empty state",
+        "ok": true
+      },
+      {
+        "name": "install from browser copies pack to gateway data dir, renders ENABLED card and skill, keeps source intact",
+        "ok": true
+      },
+      {
+        "name": "broken pack surfaces honest ERROR state in browser UI (no fake success)",
+        "ok": true
+      },
+      {
+        "name": "Disable button updates card tag and atomically rewrites plugin.json enabled=false",
+        "ok": true
+      },
+      {
+        "name": "Remove (confirmed via real JS dialog) deletes card from DOM and pack directory on disk",
+        "ok": true
+      },
+      {
+        "name": "Sign out clears remembered credentials and reload does not auto sign in",
+        "ok": true
+      },
+      {
+        "name": "providers.list RPC models arrays are all qualified provider/model IDs",
+        "ok": true,
+        "detail": [
+          {
+            "name": "anthropic",
+            "models": []
+          },
+          {
+            "name": "bedrock",
+            "models": []
+          },
+          {
+            "name": "codex",
+            "models": [
+              "codex/gpt-reserve",
+              "codex/gpt-6-luna",
+              "codex/gpt-5.6-terra",
+              "codex/gpt-5.6-luna",
+              "codex/codex-auto-review"
+            ]
+          },
+          {
+            "name": "deepseek",
+            "models": []
+          },
+          {
+            "name": "google",
+            "models": []
+          },
+          {
+            "name": "groq",
+            "models": []
+          },
+          {
+            "name": "lmstudio",
+            "models": []
+          },
+          {
+            "name": "local-openai",
+            "models": [
+              "local-openai/e2e-fixture"
+            ]
+          },
+          {
+            "name": "mistral",
+            "models": []
+          },
+          {
+            "name": "ollama",
+            "models": []
+          },
+          {
+            "name": "openai",
+            "models": []
+          },
+          {
+            "name": "openrouter",
+            "models": []
+          },
+          {
+            "name": "together",
+            "models": []
+          },
+          {
+            "name": "xai",
+            "models": []
+          }
+        ]
+      }
+    ],
+    "screenshot": "target/plugins-ui-browser.png",
+    "raw_dom_report": "target/plugins-ui-browser-dom.json",
+    "live_codex_catalog_observed_in_datalist": [
+      "local-openai/e2e-fixture",
+      "codex/gpt-reserve",
+      "codex/gpt-6-luna",
+      "codex/gpt-5.6-terra",
+      "codex/gpt-5.6-luna",
+      "codex/codex-auto-review"
+    ]
+  },
+  "defects_fixed_during_verification": [
+    "plugins.rs mod tests placement after copy_tree caused clippy::items_after_test_module -D warnings failure; moved mod tests to end of file.",
+    "Earlier in the interrupted session: Codex/Ollama datalist slugs unqualified (now codex/<slug> and ollama/<name>); enabled_skills propagated broken pack parse errors to every run (now skipped and logged); partial install left destination directory behind on copy failure (now cleaned up; unit test verified); Ollama /api/tags probe took ~2 s on refused Windows localhost port (now 500 ms timeout covering connect and body)."
+  ],
+  "scope_not_proven": [
+    "Remembered sign-in browser DOM checks verified localStorage persistence, auto sign-in on reload, rejection cleanup and Sign out clearing using token auth in headless Edge; cross-browser (Chrome/Firefox) localStorage behavior was not separately run, though Web Storage API semantics are standard.",
+    "plugins.install from browser used a local directory path; drag-and-drop archive upload or remote URL installation are not part of the pack format and were not claimed.",
+    "MCP connectors and CLI-tool bundles are explicitly outside W-P1-27 scope (documented in docs/plugins.md)."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "source": "C:/Users/waseem/Desktop/waseembot",
+  "assets": [
+    {
+      "path": "crates/waseemos-web/assets/brand.svg",
+      "sha256": "d21a52efc14d3b54f623b07cf32dbcea1c787ce9868ff6409fb6b49e02a9b16c"
+    },
+    {
+      "path": "crates/waseemos-web/assets/logo.svg",
+      "sha256": "23f6550bdf18e0fd2efc378572c78c9b0a0860aa73c5e55d769e03af59020b53"
+    },
+    {
+      "path": "crates/waseemos-web/assets/favicon.ico",
+      "sha256": "69f0088b11897959dd6c756a4b07c88da0179c17cc27f06ef0be70379ef658d7"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[package]
+name = "waseemos-infra"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Infrastructure primitives: gateway data-directory lock, exec approvals, device pairing and URL opening for WaseemOS"
+
+[dependencies]
+waseemos-types = { workspace = true }
+waseemos-utils = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }

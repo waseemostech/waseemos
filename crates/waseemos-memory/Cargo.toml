@@ -1,0 +1,17 @@
+[package]
+name = "waseemos-memory"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Persistent full-text memory search for WaseemOS sessions"
+
+[dependencies]
+waseemos-types = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tantivy = { workspace = true }
+
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -1,0 +1,28 @@
+{
+  "format_check": {
+    "command": "cargo fmt --all -- --check",
+    "exit_code": 0
+  },
+  "workspace_tests": {
+    "command": "cargo test --workspace --all-targets --locked",
+    "exit_code": 0,
+    "passed": 160,
+    "failed": 0,
+    "ignored": 2
+  },
+  "clippy": {
+    "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+    "exit_code": 0
+  },
+  "build": {
+    "command": "cargo build --workspace --all-targets --locked",
+    "exit_code": 0
+  },
+  "browser": {
+    "executable": "target/debug/examples/ui_probe.exe",
+    "gateway": "actual packaged waseemos.exe on isolated port 18993",
+    "log": "live-monochrome-packaged-exe.log",
+    "exit_code": 0
+  },
+  "upstream_notice": "proc-macro-error2 2.0.1 future compatibility notice remains"
+}

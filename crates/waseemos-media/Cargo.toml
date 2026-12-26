@@ -1,0 +1,21 @@
+[package]
+name = "waseemos-media"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Media pipeline: FFmpeg/ffprobe audio and video processing plus hosted/local speech-to-text tools for WaseemOS"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+image = { workspace = true }
+base64 = { workspace = true }
+reqwest = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+tokio = { workspace = true }

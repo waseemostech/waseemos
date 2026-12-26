@@ -1,0 +1,68 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "W-P1-26 real Codex CLI inference adapter: offline tests + live account probe (reconstructed artifact)",
+  "date_utc": "2026-12-25T10:48:00Z",
+  "reconstructed": true,
+  "reconstruction_note": "The implementing session was interrupted before committing this JSON. It is reconstructed from the local evidence files it left under target/ (codex-live-ws.json, codex-ui-dom.json, codex_terra_probe.jsonl, codex_exec_probe.jsonl) and from the current full-suite test log; no numbers below are invented.",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "key_files_sha256": {
+      "crates/waseem-providers/src/codex.rs": "d302d5d70a4a0cecd705727874cd5a9ee8206081045e24364f70e31959a003b8",
+      "crates/waseem-types/src/model.rs": "33d13fb808ce5517549b55806ea8f2c441f8d19de7d82cb782ad8097c28e2092",
+      "target/codex-live-ws.json": "b57f1f08f28ea3b50464368390f2bab7c369ae1a07a6fb77d36498e9e882ddf8",
+      "target/codex-ui-dom.json": "786ef07a5bf0c0a0ab2ad7d6b15df421fd43b369ca84d1347c13dab15bf0116e"
+    }
+  },
+  "offline_gates_observed": {
+    "command": "cargo test --workspace --all-targets --locked",
+    "exit_code": 0,
+    "counts": {
+      "suites": 52,
+      "passed": 303,
+      "failed": 0,
+      "ignored": 7
+    },
+    "codex_specific": [
+      {
+        "binary": "tests/codex_exec.rs",
+        "passed": 1,
+        "failed": 0,
+        "covers": "test-only CLI protocol fixture: signed-out AuthError, streamed text + usage + Done, exact argv (--json/read-only/--ephemeral/model/effort), transient reconnect error events non-fatal, terminal error/turn.failed/non-JSON/EOF fail, factory rejects base_url/api_key/request_options"
+      },
+      {
+        "binary": "tests/codex_catalog.rs",
+        "passed": 1,
+        "failed": 0,
+        "covers": "real /ws providers.list codex row (api_format codex, auth_required false, truthful account_signed_in false->true), qualified codex/<slug> model options from CODEX_HOME/models_cache.json, providers.configure persists codex/fixture-model"
+      },
+      {
+        "binary": "tests/live_codex.rs",
+        "ignored": 1,
+        "covers": "opt-in live account acceptance (WASEEMBOT_LIVE_CODEX_MODEL, default gpt-5.6-terra)"
+      }
+    ]
+  },
+  "live_external_checks": [
+    {
+      "name": "real Codex CLI probe (transient reconnect then success)",
+      "evidence": "target/codex_terra_probe.jsonl",
+      "observed": "thread.started, turn.started, 3 transient error events ('Reconnecting... 2..4/5 ... os error 10054'), item.completed agent_message text '15', turn.completed usage input_tokens 14383 / output_tokens 5"
+    },
+    {
+      "name": "live /ws chat against signed-in Codex account through the real gateway",
+      "evidence": "target/codex-live-ws.json",
+      "observed": "auth.status signed_in 'Logged in using ChatGPT'; providers.list codex account_signed_in true; providers.configure codex/gpt-5.6-terra saved; agent.send reply_text '15' with 1 delta event; gateway.status model codex/gpt-5.6-terra"
+    },
+    {
+      "name": "browser DOM of the Web UI providers page and chat session",
+      "evidence": "target/codex-ui-dom.json, target/codex-providers-ui.png, target/codex-chat-ui.png",
+      "observed": "providers page shows codex card SIGNED IN, editor codex/codex, key input disabled with account guidance; chat session codex-live-verify shows question and answer 15 with model codex/gpt-5.6-terra; passed true"
+    }
+  ],
+  "scope_not_proven": [
+    "The live probe ran earlier on 2026-12-25 against the signed-in official Codex CLI. The CLI package directory (~/.codex/packages/standalone) is no longer present on this machine at artifact reconstruction time, so the live #[ignore] test could not be re-executed in this session.",
+    "The binary that served the live probe (target/debug/waseemos.exe, 100,259,328 B, built 10:36 local) was rebuilt afterwards with later W-P1-27 changes; the current binary hash is recorded in verification-plugins-ui.json."
+  ]
+}

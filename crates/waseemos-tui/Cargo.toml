@@ -1,0 +1,25 @@
+[package]
+name = "waseemos-tui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "WaseemOS Terminal UI (ratatui)"
+
+[dependencies]
+waseemos-types = { workspace = true }
+waseemos-config = { workspace = true }
+waseemos-gateway = { workspace = true }
+ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
+crossterm = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+waseemos-infra.workspace = true
+waseemos-providers.workspace = true
+image.workspace = true
+base64.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile = { workspace = true }

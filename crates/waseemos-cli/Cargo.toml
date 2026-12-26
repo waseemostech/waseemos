@@ -1,0 +1,36 @@
+[package]
+name = "waseemos-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "WaseemOS CLI binary"
+
+[[bin]]
+name = "waseemos"
+path = "src/main.rs"
+
+[dependencies]
+waseemos-types = { workspace = true }
+waseemos-config = { workspace = true }
+waseemos-logging = { workspace = true }
+waseemos-providers = { workspace = true }
+waseemos-agent = { workspace = true }
+waseemos-gateway = { workspace = true }
+waseemos-tui = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+rand = "0.8"
+dirs = "5.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.11"
+
+[dev-dependencies]
+tempfile = { workspace = true }

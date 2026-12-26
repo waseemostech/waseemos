@@ -1,0 +1,73 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "W-P1-11 Signal group reply targets, UUID normalization, sender IDs and reconnect supervision",
+  "date_utc": "2026-12-25T22:58:00Z",
+  "reconstructed": false,
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "key_files_sha256": {
+      "crates/waseemos-channels/src/signal.rs": "2d6286b6ad2ea3f6e94708302835c5e17ed625daec5ec930c13d986440b9da5a",
+      "crates/waseemos-channels/tests/signal_channel.rs": "98663f13378bb1f9096e01e429c127e353a02cc9850e18c5ea897058b1dada49",
+      "crates/waseemos-channels/tests/signal_cli_fixture.py": "2f5d2a8848f220634b94d4ab514d9df4f3f5a960a9718eacf0588113a709b937",
+      "crates/waseemos-config/src/schema.rs": "0025a2f52787ce9b33c3f58064dbeaf1e7892ffed46b706d789d3bd15eaa57f3",
+      "crates/waseemos-config/src/validation.rs": "a53804ef6f36bca82b360789054fcbfb3d3117fb2b7b5b25cde296af68660092",
+      "crates/waseemos-config/tests/config_strictness.rs": "3e878c0a92f8e42f2f3d158da62307166af4d276ca0155b5d687d71e04a0f144",
+      "crates/waseemos-gateway/src/ws_handler.rs": "ee01fb08810cb74eb963383719fe12ed099984304dbefc0e7380a4c1bfce93d8",
+      "README.md": "433b8f7d10f0fb63d8a4c9f3ae766f17edae5b8c1fad942997d91a58c8c3d6e9"
+    }
+  },
+  "offline_gates_observed": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suite_result_lines": 55,
+        "passed": 345,
+        "failed": 0,
+        "ignored": 7
+      },
+      "log": "target/logs/p1_11_test.log"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "log": "target/logs/p1_11_clippy.log"
+    }
+  ],
+  "proofs": {
+    "subprocess_protocol_integration": {
+      "file": "crates/waseemos-channels/tests/signal_channel.rs",
+      "passed": 4,
+      "failed": 0,
+      "fixture": "tests/signal_cli_fixture.py \u2014 explicitly labeled test-only process-protocol fixture (Python stdio newline-delimited JSON-RPC server) spawned as a real OS child process; not a simulator of live Signal network and never production code",
+      "tests": [
+        "group_uuid_phone_routing_and_attachment_lifetime_end_to_end: ChannelManager start_all with real child; fixture emits group envelope with realistic base64 groupId containing +, /, = -> real ChannelEvent (group_id exact base64, peer_id sourceNumber, sender_id sourceUuid) -> reply via route_message target selection (group_id) reaches child stdin as groupId with exact base64 and no recipient; group:<id> target; UUID recipient hyphens preserved; +49 30-12345 -> +493012345; abcd-not-a-number rejected with no send RPC; attachment temp file verified present on disk during fixture RPC and deleted after send_message returns",
+        "crash_fails_pending_rpcs_and_supervisor_reconnects_then_stop_blocks_respawns: testHang RPC left pending then testCrash os._exit(42) hard process exit -> pending RPC fails within 3s (< 60s timeout) with explicit signal-cli error; is_connected flips false; auto_reconnect=true supervisor respawns after 1s backoff (spawns.log increases, listAccounts re-run) back to connected=true; after stop(), spawn count unchanged after >2x backoff sleep",
+        "auto_reconnect_false_stays_disconnected_on_child_exit: child crash sets connected=false, zero respawns after 2.2s (> 2x backoff), stop() succeeds cleanly on already-dead child",
+        "max_reconnect_attempts_cap_stops_retrying_without_infinite_loop: control.json exit_immediately_from_spawn=2 makes spawns >=2 exit before listAccounts response; max_reconnect_attempts=3 -> exactly 1 initial spawn + 3 failed respawn attempts = 4 total spawns and stays 4 with connected=false"
+      ]
+    },
+    "unit_tests": [
+      "signal::tests::build_send_params_routes_groups_uuids_and_phones_without_mangling (group:, raw known group, UUID hyphens, +49 30-12345 -> +493012345, invalid/empty group:/bad length errors)",
+      "signal::tests::receive_notification_preserves_sender_group_and_uuid_identity",
+      "signal::tests::disconnected_send_returns_error",
+      "signal::tests::schema_defaults_and_mapping_for_reconnect_fields",
+      "ws_handler::signal_login_tests::signal_login_guidance_includes_configured_account_or_placeholder",
+      "validation::webhook_config_tests::signal_reconnect_bounds_enforced (1..=300 delay and 0..=1000 attempts bounds)"
+    ],
+    "config_schema": "SignalConfig regains auto_reconnect (default false), reconnect_delay_secs (default 5), max_reconnect_attempts (default 0 = unlimited with backoff) as real implemented fields; removed from config_strictness removed-inert rejection lists and added to expected serialized keys; 4/4 config_strictness pass.",
+    "channels_login": "ws_handler ChannelsLogin returns actionable guidance with official `signal-cli -a <account> link -n WaseemOS` command for disconnected Signal channels; dead 0-caller start_linking/finish_linking removed."
+  },
+  "scope_not_proven": [
+    "Live Signal network acceptance (real signal-cli linked sandbox account, real phone-to-group send and group reply observed on phone, live UUID DM) was NOT executed \u2014 belongs to W-P2-06 live matrix. Offline tests prove real process stdio JSON-RPC protocol, process supervision and exact send params with the explicitly labeled process fixture.",
+    "Signal device linking itself (signal-cli link interactive URI confirmation on phone) is not driven over channels.login \u2014 official CLI prerequisite command is documented and returned in channels.login guidance.",
+    "channels.login Signal guidance was unit-tested via signal_login_guidance and compiled into dispatch; not run over a live WS gateway with an enabled Signal adapter (which requires a registered signal-cli account).",
+    "Inbound Signal attachments/media are not downloaded (text-only ingress), documented in README."
+  ]
+}

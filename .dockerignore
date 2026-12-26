@@ -1,0 +1,18 @@
+# Allow only the inputs actually needed by the build.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.cargo/
+!.cargo/config.toml
+!crates/
+!crates/**
+!configs/
+!configs/container.json
+**/target
+**/node_modules
+**/.env
+**/.env.*
+**/credentials
+**/sessions
+**/*.log

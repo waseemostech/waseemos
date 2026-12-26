@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary
+*.fast binary
+*.fieldnorm binary
+*.idx binary
+*.pos binary
+*.store binary
+*.term binary

@@ -1,0 +1,207 @@
+{
+    "recorded_utc": "2026-10-18T18:30:02.3404947+00:00",
+    "repository": "https://github.com/waseemjutt814/waseemos-rust",
+    "private": true,
+    "branch": "codex/docker-observability",
+    "build_source_commit": "cfdf04fdd82b08efbf69066416fc18b22630f81a",
+    "executable": {
+        "path": "C:\\Users\\waseem\\Desktop\\waseemos-rust\\waseemos.exe",
+        "profile": "CI-verified Windows dev / unoptimized (x86_64-pc-windows-msvc)",
+        "bytes": 99174912,
+        "modified": "2026-10-18T18:15:28.0000000-07:00",
+        "sha256": "2bb3cc2407dfc1366a38aa9d00917c916592cd0a693f4562b89c2ba22daddb16",
+        "originating_ci_artifact": {
+            "run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39150744974",
+            "artifact_id": 12145599741,
+            "artifact_name": "waseemos-windows",
+            "zip_bytes": 30654877,
+            "zip_sha256": "456e627643a595cd772739dbb404795b2ffb78f92899e5fe169a3f379c9e8df4"
+        }
+    },
+    "local_checks": {
+        "format": "passed",
+        "workspace_all_targets_tests": {
+            "failed": 0,
+            "ignored": 4,
+            "passed": 183
+        },
+        "strict_all_features_clippy": "passed",
+        "workspace_all_targets_build": "passed",
+        "actual_packaged_gateway": {
+            "graceful_shutdown": true,
+            "mounted_token_auth": true,
+            "health": true,
+            "exact_css": true,
+            "unique_correlated_http_ids": 7,
+            "real_error_event": true,
+            "agent_run_error_category": true,
+            "rpc_failure_trace": true,
+            "container_budget_preflight": true,
+            "runtime_ollama_url_override": true,
+            "actual_ollama_connection_error": true,
+            "no_private_input_in_logs": true,
+            "json_log_events": 17,
+            "real_doctor": true
+        },
+        "actual_panic_probe": {
+            "ActualPanicExit": 101,
+            "Location": true,
+            "ForcedBacktrace": true,
+            "PayloadExcludedFromJson": true
+        },
+        "actual_tui": {
+            "exit_code": 0,
+            "info_not_in_terminal": true,
+            "terminal_restored": true,
+            "info_persisted_in_json": true
+        },
+        "compose_base_and_ollama_overlay": "configuration valid with native Compose v5.6.0",
+        "rustsec_known_vulnerabilities": 0,
+        "rustsec_unmaintained": [
+            "paste 1.0.15",
+            "proc-macro-error2 2.0.1"
+        ],
+        "gitleaks": "complete local Git history: no leaks",
+        "cli_healthcheck_cargo_check": "passed",
+        "cli_healthcheck_strict_clippy": "passed",
+        "source_commit": "601f3742d5e702ef7a5c48c235534b2f985fb793",
+        "comprehensive_acceptance_executable_sha256": "c2587ac61cd563b1f4e5414c4ce84782d23bc06ee8ef729c26d2027917622cb9",
+        "updated_windows_executable_acceptance": {
+            "source_commit": "cfdf04fdd82b08efbf69066416fc18b22630f81a",
+            "version_exit_code": 0,
+            "version_output": "waseemos 0.1.0",
+            "help_exit_code": 0,
+            "help_mentions_gateway": true,
+            "healthcheck_listed_in_public_help": false,
+            "http_health_status": 200,
+            "hidden_healthcheck_command_exit_code": 0,
+            "embedded_web_root_status": 200,
+            "request_id_returned": true,
+            "embedded_css_status": 200,
+            "embedded_css_matches_source": true,
+            "embedded_css_sha256": "41f60dafd9fcd52f8e94b8dce18ae27280bdad15061e64dfc683ee6e5f60a12e",
+            "root_and_target_debug_executables_match": true,
+            "binary_sha256": "2bb3cc2407dfc1366a38aa9d00917c916592cd0a693f4562b89c2ba22daddb16",
+            "binary_bytes": 99174912,
+            "evidence": "target/windows-healthcheck-acceptance-final/acceptance.json"
+        }
+    },
+    "hosted_checks": {
+        "source_commit": "cfdf04fdd82b08efbf69066416fc18b22630f81a",
+        "rust_run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39150744974",
+        "container_run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39153274328",
+        "macos": "passed: 184 passed, 0 failed, 3 ignored; format and strict Clippy passed",
+        "linux": "passed: 184 passed, 0 failed, 3 ignored; format and strict Clippy passed",
+        "windows": "passed: 183 passed, 0 failed, 4 ignored; format, strict Clippy and actual Windows executable build passed",
+        "rustsec": "passed",
+        "gitleaks": "passed on final source commit; complete history scanned",
+        "container_build_smoke_image_scan": "passed on final Distroless Debian 13 image: real build and deployment smoke passed; Trivy found no security findings across 14 packages",
+        "container_source_commit": "26a00837f811f84620c4642b1e11fbed13b06ceb",
+        "unix_test_results": [
+            {
+                "Platform": "macos",
+                "Passed": 184,
+                "Failed": 0,
+                "Ignored": 3,
+                "InheritedDescriptorRegression": true
+            },
+            {
+                "Platform": "linux",
+                "Passed": 184,
+                "Failed": 0,
+                "Ignored": 3,
+                "InheritedDescriptorRegression": true
+            }
+        ],
+        "windows_test_results": {
+            "Platform": "windows",
+            "Passed": 183,
+            "Failed": 0,
+            "Ignored": 4,
+            "AllGates": "passed",
+            "SourceCommit": "cfdf04fdd82b08efbf69066416fc18b22630f81a"
+        },
+        "all_push_secret_run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39153274331",
+        "container_first_run": {
+            "run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39107670393",
+            "source_commit": "d2276a9161f1a2707f112236b6df66e21ecde8c6",
+            "build": "passed",
+            "actual_deployment_smoke": "passed",
+            "trivy": "failed: 77 HIGH/CRITICAL, including 4 CRITICAL",
+            "vulnerabilities_suppressed": false
+        },
+        "container_followup": {
+            "source_commit": "26a00837f811f84620c4642b1e11fbed13b06ceb",
+            "runtime": "Google Distroless cc-debian13:debug-nonroot; BusyBox shell exposed at /busybox/sh and on PATH",
+            "previous_attempt": "failed before runtime packaging: configs/container.json missing in build stage",
+            "smoke": "passed: healthcheck, /busybox/sh resolution, UID 65532, writable workspace/config, readable token file, root request ID, embedded CSS, auth rejection and acceptance, graceful stop",
+            "trivy": "passed: no security findings across 14 packages on Debian 13.7",
+            "status": "passed; final run 39153274328"
+        },
+        "container_second_run": {
+            "run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39150744932",
+            "source_commit": "cfdf04fdd82b08efbf69066416fc18b22630f81a",
+            "runtime": "Debian 13 slim with apt security upgrade",
+            "build": "passed",
+            "actual_deployment_smoke": "passed, including real hidden CLI HTTP health check",
+            "trivy": "failed: 43 HIGH, 0 CRITICAL",
+            "vulnerabilities_suppressed": false
+        },
+        "container_distroless_attempt": {
+            "run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39152951421",
+            "source_commit": "826a83b9d4401f302676f4da4da25178f55e4061",
+            "release_build_layer": "cache reused; Rust recompilation skipped",
+            "failure": "Docker staging step could not find configs/container.json",
+            "smoke": "not reached",
+            "trivy": "not reached"
+        },
+        "windows_artifact": {
+            "run": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39150744974",
+            "artifact_id": 12145599741,
+            "name": "waseemos-windows",
+            "zip_bytes": 30654877,
+            "zip_sha256": "456e627643a595cd772739dbb404795b2ffb78f92899e5fe169a3f379c9e8df4",
+            "binary_sha256": "2bb3cc2407dfc1366a38aa9d00917c916592cd0a693f4562b89c2ba22daddb16",
+            "binary_bytes": 99174912
+        },
+        "container_final_run": {
+            "id": 39153274328,
+            "url": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39153274328",
+            "source_commit": "26a00837f811f84620c4642b1e11fbed13b06ceb",
+            "workflow": "Container and security",
+            "conclusion": "success",
+            "image_build": "passed",
+            "actual_deployment_smoke": "passed",
+            "trivy": "passed; Debian 13.7, 14 packages, no security findings",
+            "vulnerabilities_suppressed": false
+        },
+        "latest_secret_scan": {
+            "id": 39153274331,
+            "url": "https://github.com/waseemjutt814/waseemos-rust/actions/runs/39153274331",
+            "source_commit": "26a00837f811f84620c4642b1e11fbed13b06ceb",
+            "conclusion": "success",
+            "gitleaks": "complete Git history: no leaks"
+        }
+    },
+    "evidence": [
+        "target/docker-tests-verified.log",
+        "target/docker-clippy-final.log",
+        "target/docker-build-final.log",
+        "target/observability-acceptance.json",
+        "target/panic-trace-verification.json",
+        "target/tui-tracing-info-transcript.json",
+        "target/gitleaks-final.log",
+        "target/windows-healthcheck-acceptance-final/acceptance.json",
+        "target/waseemos-windows-ci.zip",
+        "target/windows-ci-artifact/waseemos.exe"
+    ],
+    "limits": [
+        "Docker/WSL engine is not installed locally; runtime container validation is hosted.",
+        "No live model inference or hosted provider credential verification was performed in this diagnostics task.",
+        "Four opt-in external/native tests were ignored by the default suite.",
+        "Inherited RUST_LOG=warn correctly suppresses INFO logs; actual TUI logging was repeated with explicit info.",
+        "Initial package probe expected 500 for provider failure; corrected to the existing API contract of HTTP 502.",
+        "Docker/WSL engine is not installed locally; container build, deployment smoke and image scan passed on hosted Linux.",
+        "The current Windows executable received actual local gateway, hidden healthcheck, web-root and exact embedded-CSS acceptance; full provider inference was not attempted."
+    ]
+}

@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Offline documentation, protocol and backlog consistency checks."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+
+DOCS = ("README.md", "ARCHITECTURE.md", "WORK.md")
+LINK = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)")
+BACKLOG_ID = re.compile(r"W-P\d-\d{2}")
+METHODS_START = "<!-- live-ws-methods:start -->"
+METHODS_END = "<!-- live-ws-methods:end -->"
+
+
+def markdown_files(root: Path) -> list[Path]:
+    files = [root / name for name in DOCS]
+    files.extend(sorted((root / "docs").glob("*.md")))
+    return [path for path in files if path.is_file()]
+
+
+def without_code(text: str) -> str:
+    lines: list[str] = []
+    fenced = False
+    marker = ""
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            current = stripped[:3]
+            if not fenced:
+                fenced, marker = True, current
+            elif current == marker:
+                fenced = False
+            continue
+        if not fenced:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def check_links(root: Path) -> tuple[list[str], int]:
+    errors: list[str] = []
+    count = 0
+    root = root.resolve()
+    for document in markdown_files(root):
+        text = without_code(document.read_text(encoding="utf-8"))
+        text = re.sub(r"`+[^`]*`+", "", text)
+        for match in LINK.finditer(text):
+            target = match.group(1).strip("<>")
+            if not target or target.startswith(("#", "https://", "http://", "mailto:", "tel:")):
+                continue
+            path_part = unquote(target.split("#", 1)[0]).split("?", 1)[0]
+            if not path_part:
+                continue
+            candidate = (document.parent / path_part).resolve()
+            count += 1
+            try:
+                candidate.relative_to(root)
+            except ValueError:
+                errors.append(f"{document.relative_to(root)}: link escapes repository: {target}")
+                continue
+            if not candidate.exists():
+                errors.append(f"{document.relative_to(root)}: missing relative link: {target}")
+    return errors, count
+
+
+def parse_live_methods(root: Path) -> tuple[list[str], list[str]]:
+    protocol = (root / "crates/waseemos-gateway/src/protocol.rs").read_text(encoding="utf-8")
+    match = re.search(r"pub const LIVE_METHODS:\s*&\[&str\]\s*=\s*&\[(.*?)\];", protocol, re.S)
+    if not match:
+        return [], ["protocol.rs: LIVE_METHODS constant not found"]
+    source = re.findall(r'"([^"\n]+)"', match.group(1))
+
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    if METHODS_START not in readme or METHODS_END not in readme:
+        return [], ["README.md: live WebSocket method markers are missing"]
+    block = readme.split(METHODS_START, 1)[1].split(METHODS_END, 1)[0]
+    documented = re.findall(r"`([^`]+)`", block)
+    errors: list[str] = []
+    if len(source) != len(set(source)):
+        errors.append("protocol.rs: LIVE_METHODS contains duplicates")
+    if len(documented) != len(set(documented)):
+        errors.append("README.md: live WebSocket method block contains duplicates")
+    missing = sorted(set(source) - set(documented))
+    extra = sorted(set(documented) - set(source))
+    if missing:
+        errors.append("README.md: undocumented live WS methods: " + ", ".join(missing))
+    if extra:
+        errors.append("README.md: stale live WS methods: " + ", ".join(extra))
+    return source, errors
+
+
+def check_compose_image_pins(root: Path) -> list[str]:
+    errors: list[str] = []
+    # External Compose images must resolve immutably; locally built services
+    # intentionally use their build tag and are not registry inputs.
+    for compose_name in ("compose.yaml", "compose.ollama.yaml"):
+        compose_path = root / compose_name
+        if not compose_path.exists():
+            continue
+        for line_number, line in enumerate(
+            compose_path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            match = re.match(r"^\s*image:\s*([^\s#]+)", line)
+            if not match:
+                continue
+            image = match.group(1)
+            if image == "waseemos-rust:local":
+                continue
+            if not re.search(r"@sha256:[0-9a-f]{64}$", image):
+                errors.append(
+                    f"{compose_name}:{line_number}: external image must be pinned by digest"
+                )
+    return errors
+
+
+def check_agent_defaults(root: Path) -> list[str]:
+    """Keep the documented AgentConfig defaults aligned with Rust defaults."""
+    schema_path = root / "crates/waseemos-config/src/schema.rs"
+    schema = schema_path.read_text(encoding="utf-8")
+    default = schema.split("impl Default for AgentConfig", 1)
+    if len(default) != 2:
+        return ["schema.rs: AgentConfig Default implementation not found"]
+    default = default[1].split("impl ", 1)[0]
+    source_values = dict(
+        re.findall(r'^\s*(\w+)\s*:\s*([^,\n]+),', default, re.M)
+    )
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    match = re.search(r"`AgentConfig` defaults[^\n]*", readme)
+    if not match:
+        return ["README.md: AgentConfig defaults line not found"]
+    documented_values = dict(
+        re.findall(r"`(\w+):\s*([^`]+)`", match.group(0))
+    )
+    errors: list[str] = []
+    for key in ("access", "coding_mode", "max_rounds", "context_tokens", "response_timeout_secs", "max_tokens", "model", "thinking", "exec_approval_required"):
+        source_value = source_values.get(key)
+        documented_value = documented_values.get(key)
+        if source_value is None or documented_value is None:
+            errors.append(f"AgentConfig default missing from source or README: {key}")
+            continue
+        source_value = source_value.strip().removesuffix(".to_string()")
+        documented_value = documented_value.strip().strip('"')
+        if source_value.startswith('"') and source_value.endswith('"'):
+            source_value = source_value[1:-1]
+        elif source_value == "None":
+            source_value = "null"
+        elif source_value.startswith("AgentAccess::"):
+            source_value = source_value.removeprefix("AgentAccess::").lower()
+        if source_value != documented_value:
+            errors.append(
+                f"AgentConfig default drift for {key}: schema={source_value}, README={documented_value}"
+            )
+    return errors
+
+
+def check_backlog(root: Path) -> tuple[list[str], int]:
+    errors: list[str] = []
+    work = (root / "WORK.md").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    index = work.split("### Backlog index", 1)[1].split("### P0", 1)[0]
+    rows = re.findall(r"^\| (W-P\d-\d{2}) \|[^\n]*\| (OPEN|CLOSED) \|$", index, re.M)
+    ids = [item_id for item_id, _ in rows]
+    if len(ids) != len(set(ids)):
+        errors.append("WORK.md: backlog index contains duplicate IDs")
+
+    declared = set(re.findall(r"^#### (W-P\d-\d{2})\b", work, re.M))
+    indexed = set(ids)
+    for item_id in sorted(indexed - declared):
+        errors.append(f"WORK.md: backlog index ID has no heading: {item_id}")
+    for item_id in sorted(declared - indexed):
+        errors.append(f"WORK.md: backlog heading is missing from index: {item_id}")
+
+    open_rows = {item_id for item_id, status in rows if status == "OPEN"}
+    summary = re.search(r"Total `OPEN` items:\s*\*\*(\d+)\*\*", work)
+    if not summary:
+        errors.append("WORK.md: OPEN-item summary is missing")
+    elif int(summary.group(1)) != len(open_rows):
+        errors.append(f"WORK.md: OPEN summary says {summary.group(1)}, index has {len(open_rows)}")
+
+    documented_ids = set(BACKLOG_ID.findall("\n".join(
+        (root / name).read_text(encoding="utf-8") for name in DOCS[:2]
+    )))
+    unknown = sorted(documented_ids - declared)
+    if unknown:
+        errors.append("README/ARCHITECTURE: undefined backlog IDs: " + ", ".join(unknown))
+
+    # The toolchain is a single exact version in the local file and builder image.
+    toolchain = (root / "rust-toolchain.toml").read_text(encoding="utf-8")
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    version = re.search(r'^channel\s*=\s*"(\d+\.\d+\.\d+)"', toolchain, re.M)
+    rust_image = re.search(r"^FROM rust:(\d+\.\d+\.\d+)-bookworm@sha256:[0-9a-f]{64}", dockerfile, re.M)
+    runtime_image = re.search(r"^FROM gcr\.io/distroless/cc-debian13:debug-nonroot@sha256:[0-9a-f]{64}", dockerfile, re.M)
+    if not version or not rust_image or version.group(1) != rust_image.group(1):
+        errors.append("Dockerfile and rust-toolchain.toml must use the same exact Rust version and a pinned digest")
+    if not runtime_image:
+        errors.append("Dockerfile runtime image must be pinned by digest")
+
+    return errors, len(open_rows)
+
+
+def verify(root: Path) -> tuple[list[str], dict[str, int]]:
+    errors, links = check_links(root)
+    methods, method_errors = parse_live_methods(root)
+    backlog_errors, open_items = check_backlog(root)
+    errors.extend(method_errors)
+    errors.extend(backlog_errors)
+    errors.extend(check_compose_image_pins(root))
+    errors.extend(check_agent_defaults(root))
+    return errors, {"documents": len(markdown_files(root)), "links": links, "methods": len(methods), "open_items": open_items}
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parent.parent
+    errors, counts = verify(root)
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        print(f"Documentation verification failed with {len(errors)} issue(s).", file=sys.stderr)
+        return 1
+    print(
+        "Documentation verification passed: "
+        f"{counts['documents']} files, {counts['links']} relative links, "
+        f"{counts['methods']} live WS methods, {counts['open_items']} open backlog items."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

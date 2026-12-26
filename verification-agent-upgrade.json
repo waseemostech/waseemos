@@ -1,0 +1,265 @@
+{
+  "status": "implemented_and_locally_verified; live_model_not_run",
+  "generated_at": "2026-10-17T23:26:17.110017-07:00",
+  "executable": {
+    "path": "C:\\Users\\waseem\\Desktop\\waseemos-rust\\waseemos.exe",
+    "bytes": 104942080,
+    "sha256": "c63378c9bc2b105074b2092e33d774d792647575fed49b64e330ffb0d3b6c1b2",
+    "modified": "2026-10-17T23:20:31.127524-07:00",
+    "profile": "dev/unoptimized",
+    "matches_target_debug": true
+  },
+  "source": {
+    "sha256": "ddbaeced83c6cb86a7199a8c9f015d11efe1b73ec8680f9db9312f9615b56cb6",
+    "file_count": 213
+  },
+  "checks": {
+    "fmt": "passed",
+    "workspace_tests": {
+      "passed": 180,
+      "failed": 0,
+      "opt_in_ignored": 4
+    },
+    "real_native_browser_tests": {
+      "passed": 3,
+      "failed": 0
+    },
+    "strict_clippy": "passed",
+    "workspace_all_targets_build": "passed",
+    "javascript_syntax_modules": 14,
+    "packaged_gateway_and_assets": {
+      "authenticated_agent_rpc_persistence_and_invalid_update": true,
+      "current_embedded_assets": 25,
+      "exact_http_assets": 24,
+      "actual_web_settings": {
+        "desktop": {
+          "access": "workspace",
+          "model": "ollama/qwen3:1.7b",
+          "rounds": "77",
+          "scroll": 1440,
+          "width": 1440
+        },
+        "mobile": {
+          "formWidth": 314,
+          "scroll": 390,
+          "width": 390
+        },
+        "persisted_settings": true,
+        "providers_preserved": true,
+        "real_browser": true
+      },
+      "owned_gateway_exited_and_listener_off": true
+    },
+    "packaged_gateway_exit": {
+      "code": 0,
+      "signal": null
+    },
+    "packaged_tui": {
+      "opened": true,
+      "f6_enter_down_arrow_agent_fields": true,
+      "actual_full_and_high_values_observed": true,
+      "cancel_and_f12_quit_exit_code": 0
+    }
+  },
+  "commands": [
+    "cargo fmt --all -- --check",
+    "cargo test --workspace --all-targets --locked",
+    "cargo test --no-fail-fast --workspace --all-targets --locked actual_ -- --ignored --nocapture --test-threads=1",
+    "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+    "cargo build --workspace --all-targets --locked",
+    "node target/verify-agent-package.mjs"
+  ],
+  "local_profile": {
+    "config_path": "C:\\Users\\waseem\\.waseemos\\waseemos.json",
+    "backup_path": "C:\\Users\\waseem\\.waseemos\\waseemos.before-agent-upgrade-20261017-230015.json",
+    "settings": {
+      "model": "ollama/qwen3:1.7b",
+      "access": "full",
+      "coding_mode": true,
+      "thinking": "high",
+      "max_rounds": 64,
+      "context_tokens": 6144,
+      "max_tokens": 2048,
+      "response_timeout_secs": 300
+    },
+    "browser_enabled": true,
+    "unrelated_settings_and_credentials_preserved": true
+  },
+  "live_model": {
+    "status": "not_run",
+    "reason": "Local Ollama unavailable; automatic approval review rejected the earlier service-start command as blocked by policy."
+  },
+  "limits": [
+    "Current Ollama service was unavailable; automatic approval review rejected its start command as blocked by policy. No new-build live AI pass is claimed.",
+    "Hosted providers require actual credentials.",
+    "Workspace file scope is not an OS shell sandbox; full host access remains limited to OS permissions.",
+    "Screenshots are real saved PNGs; paths do not provide automatic vision to text-only models.",
+    "Context input budgeting is approximate; whole-turn retention rejects an oversized indivisible current turn.",
+    "Stopping a background job kills its owned shell; descendants may require explicit termination.",
+    "Existing upstream proc-macro-error2 2.0.1 future-compatibility notice remains."
+  ],
+  "evidence": [
+    "target/agent-tests.log",
+    "target/agent-native-browser-tests.log",
+    "target/agent-clippy.log",
+    "target/agent-build.log",
+    "target/agent-package.log",
+    "target/agent-package-results.json",
+    "target/agent-settings-web-results.json",
+    "target/agent-terminal-smoke.json",
+    "target/agent-settings-desktop.png",
+    "target/agent-settings-mobile.png"
+  ],
+  "assets": [
+    {
+      "path": "crates/waseem-web/assets/app.css",
+      "bytes": 223,
+      "sha256": "41f60dafd9fcd52f8e94b8dce18ae27280bdad15061e64dfc683ee6e5f60a12e",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/app.js",
+      "bytes": 4911,
+      "sha256": "154352f131352b1b8d183e0fa8947761d03e3b877e2263a4ab908a4b30e6a731",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/brand.svg",
+      "bytes": 392986,
+      "sha256": "9a479fb7353f6cc29666fc9c2287aa1e50a5adf0fe43fab7529f9f29f6dd9131",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/core/dom.js",
+      "bytes": 1833,
+      "sha256": "009967a61bd63b79f90a28b639532c5313571cf14fb51141c483fb5952910f1c",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/core/rpc.js",
+      "bytes": 3768,
+      "sha256": "00b4d9a324c401244fb01eeec6266647215c94dff521e4a4ae6f7bbd798c8b02",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/core/shell.js",
+      "bytes": 2626,
+      "sha256": "c84ca3e9ad09a4e6d41aca268c192eb347043ea03bb59a5db0f8ac59624d5460",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/core/state.js",
+      "bytes": 1547,
+      "sha256": "aa65222c4dc03fabb9951390a937fcbd3bf99388bdb3d7f7f50d566a4d4241e0",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/core/theme.js",
+      "bytes": 1825,
+      "sha256": "b84029d641533f0e8607a1435adc84afeb77fe2e24cd3f75af122a8043d3710a",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/favicon.ico",
+      "bytes": 14388,
+      "sha256": "69f0088b11897959dd6c756a4b07c88da0179c17cc27f06ef0be70379ef658d7",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/agent.js",
+      "bytes": 1744,
+      "sha256": "18f3e6eddd30723d0261fa90700896aa92712d9d8be8e3331ba188e66560064a",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/automation.js",
+      "bytes": 3312,
+      "sha256": "5814af1ed23edf019b48f6ecda0040b8fd79a7e8273a3fe338f8119683f7b891",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/chat.js",
+      "bytes": 10283,
+      "sha256": "4ac91396eafbe852818a9968bd8d72d6a75211c7a4884809421fbd68bf91217e",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/files.js",
+      "bytes": 2723,
+      "sha256": "ed00920838392d987e150738468007974d309bc4ec203e772f1928aa4d0b45d8",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/markdown.js",
+      "bytes": 2073,
+      "sha256": "99ba66a65a7d65b745ea5a9fc183c29876d447a9cc40f8088140f4674959e15f",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/overview.js",
+      "bytes": 4338,
+      "sha256": "fef223860ad7e6301649e558fb78d2b63e67216c4b63d417a6cee90cc95bb5f2",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/providers.js",
+      "bytes": 4840,
+      "sha256": "5b64367c2f97c1ea587358b3da8d5163f36c4a0198db041e22ec811ade461f90",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/features/settings.js",
+      "bytes": 1462,
+      "sha256": "a6c019e7725cba89c498c906afa2b460a5df6bb62e561a4bb69c6586189c8dfd",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/index.html",
+      "bytes": 30770,
+      "sha256": "f7077b56b528d8f9bdc0fe669aa1dfc8ab8ad7959fba8b38c282428a83fd76fa",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/logo.svg",
+      "bytes": 286179,
+      "sha256": "9645f8585d97a8acc8305ceab21c920d4a54ae2313e73992137479a85c824841",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/base.css",
+      "bytes": 2653,
+      "sha256": "40d40a3e11f9c43d5d442f7df696b1b13b8ba9effce264912755fdf9118c5f56",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/chat.css",
+      "bytes": 5315,
+      "sha256": "0eb2b86227d6d8063cad2bc57931d5eaaf1e643f11fd7793ba7c69c71763e6d5",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/components.css",
+      "bytes": 4859,
+      "sha256": "7c72cd707c00190e214672eb62e014ecc51e14417f5d3b01e0a25d78284c7bfc",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/layout.css",
+      "bytes": 6132,
+      "sha256": "6e504453dbe46dafe497c8f4e54001e9eed198a647ce99e113ae3f6d5aa7d85f",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/responsive.css",
+      "bytes": 3590,
+      "sha256": "90581be89273f65f13866920015a34527ebb9a2289aadf34311211612304138d",
+      "embedded": true
+    },
+    {
+      "path": "crates/waseem-web/assets/styles/workspace.css",
+      "bytes": 3719,
+      "sha256": "802f313b043525bd33012f936d1785db6c97312a7f3ca540b581074f47c34c48",
+      "embedded": true
+    }
+  ]
+}

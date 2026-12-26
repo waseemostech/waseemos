@@ -1,0 +1,102 @@
+//! Authenticated control operations; all values come from live runtime state.
+use crate::runtime::GatewayState;
+use serde_json::{json, Value};
+use waseemos_types::WaseemError;
+impl GatewayState {
+    pub async fn status_snapshot(&self) -> Value {
+        let ids = self.sessions.list().await;
+        let mut tokens = 0u64;
+        let mut messages = 0usize;
+        let mut accounting_busy = false;
+        for id in &ids {
+            let entry = self.sessions.get(id).await;
+            if let Ok(session) = entry.try_lock() {
+                tokens = tokens.saturating_add(session.total_tokens);
+                messages = messages.saturating_add(session.messages.len());
+            } else {
+                accounting_busy = true;
+            };
+        }
+        let mut channels = Vec::new();
+        for kind in self.channels.list_channels().await {
+            channels
+                .push(json!({"channel":kind,"connected":self.channels.is_connected(kind).await}));
+        }
+        let canvas_url = self.canvas_url.lock().await.clone();
+        json!({"version":env!("CARGO_PKG_VERSION"),"uptime_secs":self.started.elapsed().as_secs(),"shutting_down":self.is_shutting_down(),"web_ui":self.web_ui_enabled(),"canvas_url":canvas_url,"sessions":ids.len(),"quarantined_sessions":self.sessions.quarantined_count(),"messages":if accounting_busy{None}else{Some(messages)},"reported_tokens":if accounting_busy{None}else{Some(tokens)},"accounting_busy":accounting_busy,"model":self.settings.snapshot().await.agent.model,"channels":channels})
+    }
+    pub async fn control_rpc(&self, method: &str, params: &Value) -> Result<Value, WaseemError> {
+        match method {
+            "agent.settings" => {
+                let config = self.settings.snapshot().await;
+                Ok(
+                    json!({"agent":config.agent,"browser_enabled":config.browser.enabled,"applies_to":"next agent request"}),
+                )
+            }
+            "agent.configure" => {
+                self.settings.configure_agent(params).await?;
+                Ok(json!({"saved":true,"applies_to":"next agent request"}))
+            }
+            "auth.status" | "auth.login" => {
+                if params["provider"].as_str() != Some("codex") {
+                    return Err(WaseemError::Config(
+                        "Use supported provider API credentials or the official Codex login flow"
+                            .into(),
+                    ));
+                }
+                if method == "auth.status" {
+                    Ok(self.login.status().await)
+                } else {
+                    self.login.start().await
+                }
+            }
+            "gateway.status" => Ok(self.status_snapshot().await),
+            "gateway.stop" => {
+                self.abort_all_runs().await;
+                self.begin_shutdown();
+                Ok(json!({"shutdown_requested":true}))
+            }
+            "webui.set" => {
+                let enabled = params["enabled"]
+                    .as_bool()
+                    .ok_or_else(|| WaseemError::Config("enabled must be boolean".into()))?;
+                self.settings.set_web_ui(enabled).await?;
+                self.web_ui.send_replace(enabled);
+                Ok(json!({"enabled":enabled}))
+            }
+            "providers.list" => Ok(self.settings.provider_catalog().await),
+            "providers.configure" => {
+                self.settings.configure_provider(params).await?;
+                Ok(json!({"saved":true,"applies_to":"next agent request"}))
+            }
+            "plugins.list" => self.plugins.list().await,
+            "plugins.install" => {
+                let path = params["path"]
+                    .as_str()
+                    .filter(|path| !path.trim().is_empty())
+                    .ok_or_else(|| {
+                        WaseemError::Config("path must be a non-empty directory string".into())
+                    })?;
+                self.plugins.install(path).await
+            }
+            "plugins.set_enabled" => {
+                let name = params["name"]
+                    .as_str()
+                    .ok_or_else(|| WaseemError::Config("name must be a string".into()))?;
+                let enabled = params["enabled"]
+                    .as_bool()
+                    .ok_or_else(|| WaseemError::Config("enabled must be boolean".into()))?;
+                self.plugins.set_enabled(name, enabled).await
+            }
+            "plugins.remove" => {
+                let name = params["name"]
+                    .as_str()
+                    .ok_or_else(|| WaseemError::Config("name must be a string".into()))?;
+                self.plugins.remove(name).await
+            }
+            _ => Err(WaseemError::Gateway(format!(
+                "Unknown control method: {method}"
+            ))),
+        }
+    }
+}

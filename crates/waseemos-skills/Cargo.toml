@@ -1,0 +1,15 @@
+[package]
+name = "waseemos-skills"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Skills loading and management for WaseemOS"
+
+[dependencies]
+waseemos-types = { workspace = true }
+serde = { workspace = true }
+serde-saphyr = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

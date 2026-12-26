@@ -1,0 +1,69 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Real Edge Web UI acceptance: controls, themes, workspace image and mobile layout",
+  "date_utc": "2026-12-26T02:37:31Z",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "edge": "159.0.4402.78",
+    "node": "v24.21.0",
+    "python": "3.14.7"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": null,
+    "identity_basis": "uncommitted source snapshot; verification command and exact tested surfaces recorded inline"
+  },
+  "checks": [
+    {
+      "command": "cargo run --locked -p waseemos-browser --example ui_probe -- http://127.0.0.1:55254 --skip-model --workspace target/ui-acceptance/workspace",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "real_browser": "Microsoft Edge headless via Chromium DevTools Protocol",
+        "theme_persistence_after_reload": true,
+        "desktop_and_mobile_layouts": true,
+        "no_mobile_horizontal_overflow": true,
+        "codex_status_button_routed": true,
+        "codex_status_message": "Logged in using ChatGPT",
+        "automation_create_button_persisted_and_reloaded": true,
+        "workspace_png_preview": true,
+        "workspace_png_attach_button": true,
+        "provider_key_masked": true,
+        "live_model_requested": false
+      }
+    },
+    {
+      "command": "node --test scripts/tests/web_ui_test.mjs",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 1, "failed": 0, "skipped": 0 }
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": "6 Markdown files, 41 relative links, 45 live WS methods, 7 open backlog items"
+    },
+    {
+      "command": "python -m unittest discover -s scripts/tests -v",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 3, "failed": 0 }
+    }
+  ],
+  "scope_proven": [
+    "The packaged embedded Web UI connected to a separately started disposable loopback gateway.",
+    "The actual Codex status button reached the real auth.status RPC and rendered the installed account state.",
+    "The actual Automation create button persisted a cron job and rendered it after reloading from the server.",
+    "Real generated workspace image bytes were previewed and attached through the visible UI button.",
+    "Desktop/mobile layouts, theme persistence, provider key masking and collision-safe session labels were exercised."
+  ],
+  "scope_not_proven": [
+    "Live model inference was explicitly omitted with --skip-model.",
+    "Codex login was not started because it opens an external interactive sign-in flow.",
+    "Cron run/delete, session reset/delete, Settings persistence, native desktop, Docker, hosted providers and messaging channels were not exercised in this probe.",
+    "The probe used an isolated gateway started by the operator shell; it does not yet create and own its gateway automatically."
+  ]
+}

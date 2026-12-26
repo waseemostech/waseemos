@@ -1,0 +1,15 @@
+[package]
+name = "waseemos-config"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Configuration schema, validation, and I/O for WaseemOS"
+
+[dependencies]
+waseemos-types = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+json5 = { workspace = true }
+tracing = { workspace = true }
+tempfile = { workspace = true }

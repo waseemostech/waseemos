@@ -1,0 +1,173 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 7: W-P1-12, W-P1-13, W-P1-14, W-P1-16, W-P1-17, W-P1-20, W-P1-24, W-P2-03, W-P2-04 (plus offline W-P1-21/W-P1-23 fixes)",
+  "date_utc": "2026-12-26T01:22:18Z",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v24.21.0",
+    "python": "3.14.7",
+    "ffmpeg": "ffmpeg version N-92722-gf22fcd4483",
+    "ffprobe": "ffprobe version 2023-02-13-git-2296078397-essentials_build-www.gyan.dev"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": null,
+    "identity_basis": "key_files_sha256 (git branch main has no commits yet)",
+    "key_files_sha256": {
+      "crates/waseemos-types/src/channel.rs": "02495d48e6fcd60493a897f14144b6dc882c38c31ec6f84b91a32071dda295de",
+      "crates/waseemos-channels/Cargo.toml": "df393083aca6d3dbee47b44274f023cbb2542b9fa33784e91f640429ff47ae89",
+      "crates/waseemos-channels/src/lib.rs": "921a7d992c8aca2a4a1369736bb55a9849e739966a9672c9447470362448b69f",
+      "crates/waseemos-channels/src/manager.rs": "3f180829ddb9bd4c8515743c53c9874d1abeccedc6a4b3bbf31b1289447cf6f2",
+      "crates/waseemos-channels/src/imessage.rs": "a108d6bbfeef71bbe8a1289932afd4cc374bc6ddd2807fc291d21200d08b2d46",
+      "crates/waseemos-channels/src/slack.rs": "a82426b220fa5765c05a3cf75036c2557f6ea5f18724f19344214ab7d944fa1a",
+      "crates/waseemos-channels/src/whatsapp.rs": "39b2d4b4d049255774bbc1b124c955146afb02284edf1c7120749a700be14929",
+      "crates/waseemos-skills/src/lib.rs": "9dbf957951e5c8b627b0537bf4c054b35162d701ead5420691440b3a21e8ac56",
+      "crates/waseemos-agent/src/skills.rs": "42ba4ffd0f3248716a7efcb57de43137d13a318f9b16adde2c2a82cfd5796bab",
+      "crates/waseemos-agent/src/system_prompt.rs": "846bd03a7656c401a555a6bf0815bc9c05fa5b6599ea2af7abf988b1e86a6df6",
+      "crates/waseemos-agent/src/tools/mod.rs": "0517c3618fbd6bf09386729c6a11b50888d2c2303a8b87159c91b5c0042349c0",
+      "crates/waseemos-agent/src/tools/browser.rs": "c914dd78369bde8dc41091fecf4061923f1fae2821939ba3af5d9f54e0945ee0",
+      "crates/waseemos-web/src/canvas.rs": "e4862025896afdca2ef596ecfcd23861d2751df05a5a3e18762e58a6d79e47b0",
+      "crates/waseemos-web/assets/core/dom.js": "eea138d665a3bc33807550650e5e772cb6c26489302607fa8a53f003e695add1",
+      "crates/waseemos-web/assets/features/chat.js": "eab0da5e4949f3bf80a86acd803bdb1582152117adb097a970d92410566b7e66",
+      "crates/waseemos-web/assets/features/providers.js": "9c395f12560f4eff26e47f27d7cbfbf6e1ea1c5cce48ad55b649b1fed799b856",
+      "crates/waseemos-web/assets/index.html": "7e6a75387f289fd564361da8ba5d1e933142662020ea282012c4720e63119dd0",
+      "crates/waseemos-config/src/schema.rs": "2fe22d41494a512916b00b171fe16c0bfa9e9b418d69f379e7a0a53711307125",
+      "crates/waseemos-config/src/validation.rs": "9d5700b575cabb3415dfd9de748924f317f75250dbf98cfe7fc9e11305c1643d",
+      "crates/waseemos-config/tests/config_strictness.rs": "dd32d60b8fd07c478697f25c1c37c398f9b33961eed92adda92a78c6bdf092ee",
+      "crates/waseemos-providers/src/factory.rs": "36ea5b43e1615206f8d47f3a4b3b41b45480ba52bd926b9edf8714998508da3e",
+      "crates/waseemos-gateway/src/protocol.rs": "d191bd1603d5b5d33489f0452d6d512121ee41cd6c145ff63355bcbef68ec7a9",
+      "crates/waseemos-gateway/src/broadcast.rs": "6e39679640840ae3071f239ffb795e40bf04fe94e484ada19dc7fa65159a640a",
+      "crates/waseemos-gateway/src/control.rs": "642090ab7cac8017812d574fb234bced56be09831b5f5031f938c743d3a3ce66",
+      "crates/waseemos-gateway/src/runtime.rs": "6eda45801ce8de17cb1d9156a6a65ba4a3a2153a1074b04017f4eac1b74365ca",
+      "crates/waseemos-gateway/src/settings.rs": "8785ce71be26b28b05d582a41edfef50d15ca2b639c0117ec277ffd015d70b86",
+      "crates/waseemos-gateway/src/server.rs": "78be02cde98ad0234ce26dab84b9117abedca563abda50e86eba43ee543db7cf",
+      "crates/waseemos-gateway/src/ws_handler.rs": "65e1ff4c749b67c4eca10949d6a2f48f22ba264211a762d2e85ff6a6507a24cc",
+      "crates/waseemos-gateway/tests/channels_lifecycle.rs": "7a3ae4e83f308ae82a78ca31ec9ed9d930683c0db39a4ae932f6ec64a9ed3e2a",
+      "crates/waseemos-gateway/tests/ws_concurrency.rs": "8ba66053e037d50c6dafb0e61efb865559321fdb37a074f41db52d02a49de98f",
+      "crates/waseemos-gateway/tests/exec_approvals_ws.rs": "a99b61ad8d7f3b5720ce23efbc478e565cb327854b931431047795d67baf22b3",
+      "crates/waseemos-gateway/tests/protocol_sync.rs": "2fc3766bb216616e5a6e4aea940368a4f98b3c6cb194f2ad4ae41e8fc2f75972",
+      "crates/waseemos-tui/src/app.rs": "418c358be7c1aceb8b8dd488b930af757b6f8cbae2c450930604b2f6ae7a1e52",
+      "crates/waseemos-tui/src/events.rs": "cf5e5ecc7d3ff5ca3b3bce7893ce3d8d45de21d1446e6b335e6b08a61e1d4a92",
+      "crates/waseemos-tui/src/controls.rs": "c54fd774ae5aef99d1f1d6f2a22cbda92feb8e8bd78eb40f767ab3cbf62922c7",
+      "crates/waseemos-tui/src/input.rs": "8d045f8d34a128293ef73ba779f1f993c387fad1ec3303ed4118e8ab5addf374",
+      "crates/waseemos-tui/src/navigation.rs": "4ea50839d077a4dca80f5edcf90d7f98aa6074a7d28dabddb62de953b6ce3ea4",
+      "crates/waseemos-tui/src/actions.rs": "4d7ae9933e0273046804400fdd2c2b00a6ec6398c74abcd87e614b6fca7b5229",
+      "crates/waseemos-tui/src/lib.rs": "c6b467eb0dc0cb0584e22c45904442dbcd9e68c84c118b400b3394caf5c3fdf1",
+      "crates/waseemos-tui/src/pages/automation.rs": "3968ebbd532e4cbbdfb6b09036212cc764afe8cebfabb0ece998d65ff7c77e8c",
+      "crates/waseemos-tui/src/pages/chat.rs": "c4b281c36ccfd8a82a8e4bd61de0b3de743166dd65383bfa6ea4b05671144e6b",
+      "crates/waseemos-tui/src/navigation_tests.rs": "a445a51979fe5d0d7964f31927a2e24572408cc6443b1ff41663565611455551",
+      "crates/waseemos-cli/src/main.rs": "ff851e7710a3ac38adf4e91f079532c9472f8f023bbac35de1af6d501b5675d1",
+      "crates/waseemos-cli/tests/channels_cli.rs": "857b0432649221d4269f970606a6967e814a053827bf38757b55d0f65b4dd63b",
+      "crates/waseemos-cli/tests/doctor.rs": "0ac8f51a1a819d8459dc7254b13989dd41ad2708cbad2254b1821b42c0f9128b",
+      "crates/waseemos-browser/examples/ui_probe.rs": "c8c4c4e5e6490e4a322df32fa68794f9af16148ba43209561c69aec4282fdfa4",
+      "scripts/test-web-js.mjs": "14f89d2e8d0c48f0531ea404241b9954e5fbe91dd491d00565ff8852cce3f912",
+      "Cargo.toml": "0b0583c2f98c150f9ea4771867d1d507faae121aa2e6d2439865b39c9c3f0621",
+      ".gitignore": "dbeaa5a023dc79b4802b6881fcf8f6ffd6fe4c2858a58b6174260e8662efc725",
+      ".gitattributes": "54cd356f059ca724c046d36b9e97410db1be493eae4e1c7aa8b5e210c23996ef"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "target/debug/waseemos.exe",
+      "in_commit": false,
+      "bytes": 102756352,
+      "sha256": "2a75c7ec82644c3dbf1992320b3a8fcba804fdd9aee15350ec098c1b78ec5cf8"
+    }
+  ],
+  "offline_gates_observed": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked --no-fail-fast (initial run before 2 test/navigation fixes)",
+      "exit_code": 101,
+      "counts": { "suite_result_lines": 58, "passed": 358, "failed": 2, "ignored": 7 },
+      "failures_fixed_and_rerun": [
+        "exec_approvals_ws::denied_approval_returns_error_result_without_executing (client helper buffered concurrent W-P1-17 broadcast frames; rerun 5/5 passed)",
+        "navigation_tests::cron_delete_requires_two_step_confirmation_and_cancels_on_move_or_esc (navigation.rs Esc now cancels pending_delete/session_picker before leaving Content; rerun 16/16 passed)"
+      ]
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test exec_approvals_ws --locked",
+      "exit_code": 0,
+      "counts": { "passed": 5, "failed": 0, "ignored": 0 }
+    },
+    {
+      "command": "cargo test -p waseemos-tui --lib --locked",
+      "exit_code": 0,
+      "counts": { "passed": 16, "failed": 0, "ignored": 0 }
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompatibility notice for proc-macro-error2 v2.0.1"
+    },
+    {
+      "command": "cargo build --locked -p waseemos-cli",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test -p waseemos-channels --lib --locked (post-clippy cleanup)",
+      "exit_code": 0,
+      "counts": { "passed": 33, "failed": 0, "ignored": 0 }
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test ws_concurrency --test protocol_sync --test exec_approvals_ws --locked (post-clippy cleanup)",
+      "exit_code": 0,
+      "counts": { "passed": 9, "failed": 0, "ignored": 0 }
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "summary": "crates_checked=16 unused_dependency_findings=0 workspace_dep_unused_by_crates=0"
+    },
+    {
+      "command": "node --test scripts/test-web-js.mjs",
+      "exit_code": 0,
+      "counts": { "passed": 1, "failed": 0, "ignored": 0 }
+    },
+    {
+      "command": "node --input-type=module --check - (dom.js, chat.js, providers.js, automation.js, rpc.js)",
+      "exit_code": 0
+    },
+    {
+      "command": "temp git init + core.autocrlf=true clone SHA256SUMS check for Tantivy 0.22 fixture",
+      "exit_code": 0,
+      "summary": "SUMS_CHECKED=10 MISMATCHES=0; text:unset binary:set on .fast/.fieldnorm/.idx/.pos/.store/.term"
+    }
+  ],
+  "closed_items": [
+    "W-P1-12",
+    "W-P1-13",
+    "W-P1-14",
+    "W-P1-16",
+    "W-P1-17",
+    "W-P1-20",
+    "W-P1-24",
+    "W-P2-03",
+    "W-P2-04"
+  ],
+  "items_with_code_landed_kept_open_for_live_cdp": [
+    "W-P1-21",
+    "W-P1-23"
+  ],
+  "effective_offline_totals": {
+    "suite_result_lines": 58,
+    "passed": 360,
+    "failed": 0,
+    "ignored": 7,
+    "js_tests_passed": 1
+  },
+  "scope_proven": "Offline unit, integration, loopback HTTP/WS, SQLite fixture, real OS process/CLI binary, Node JS helper, .gitattributes autocrlf clone, strict Clippy (-D warnings), fmt, and waseemos.exe debug build on Windows x86_64 rustc 1.99.1.",
+  "scope_not_proven": [
+    "Live external messaging accounts/servers (iMessage on macOS, Slack workspace, WhatsApp linked phone, BlueBubbles Server, Signal, Telegram, Discord) were not exercised; tracked in W-P2-06.",
+    "iMessage attributedBody decoding was verified against valid synthetic streamtyped fixtures (u8/u16 length, UTF-8/emoji) and malformed/oversized blobs, not captured macOS Messages chat.db blobs.",
+    "Live Chromium/CDP probe runs (ui_probe button-click coverage for W-P1-21 and browser draft-preservation click test for W-P1-23) were not executed in this pass.",
+    "Live AI model inference and live hosted/local transcription were not executed in this pass.",
+    "Docker container builds, Trivy, Gitleaks, and RustSec cargo audit were not executed locally."
+  ]
+}

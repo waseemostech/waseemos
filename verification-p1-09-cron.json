@@ -1,0 +1,118 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "W-P1-09 cron correctness, concurrency, lifecycle and WS contract fixes",
+  "date_utc": "2026-12-25T20:28:07Z",
+  "reconstructed": false,
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "key_files_sha256": {
+      "crates/waseem-gateway/src/cron_scheduler.rs": "88253f62376dffb5a2f936315b4a26683598d0f34147097c789068fe1029bbb2",
+      "crates/waseem-gateway/src/runtime.rs": "0b35f5e629cd03f8fb26a2700e1af0361bd90b0dc6e85ac43555c18fd228ae8d",
+      "crates/waseem-gateway/src/server.rs": "979142d4fd3d4b2ccf4a4816dd12334d470db31a7f016a0e33801beb2a3047a1",
+      "crates/waseem-gateway/src/ws_handler.rs": "c06e5fb74232d53e8d778837c983f180c1e9f59683f29a6771598db9e51c8200",
+      "crates/waseem-gateway/src/service.rs": "e164dd015d025d17f99e393cd9f5952a875cbd304153395683e55b558dd7dd68",
+      "crates/waseem-gateway/src/control.rs": "cbbb78844b7cde2471a65d9f2ff3767ad41707a840c71db82854c260eef9f9c6",
+      "crates/waseem-gateway/tests/cron_ws.rs": "956a05b2e48432743e1734e1150a549199bb787a2f44275aa298bf5995db8215",
+      "crates/waseem-gateway/tests/shutdown.rs": "b8c14f470ccff1e60aa5fbd81cac6edaa4e9989b0c4dfb8f12830d0f2670b93e",
+      "crates/waseem-web/assets/features/automation.js": "fe7a40078a663f79330b7c1890ca837db476e0c38d1be2393800863f17ce32f9",
+      "crates/waseem-tui/src/actions.rs": "b83381722123f24ab2ca2754d03c72a69dec0bfec8fad899d379e9cf3fe7b2a5"
+    }
+  },
+  "offline_gates_observed": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suite_result_lines": 53,
+        "passed": 326,
+        "failed": 0,
+        "ignored": 7
+      },
+      "log": "target/logs/full_test_final.log",
+      "note": "Re-run on the final source tree after all Rust edits. 7 ignored are pre-existing opt-in live external tests (e.g. live Ollama / live Codex)."
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "log": "target/logs/clippy.log",
+      "note": "Zero Clippy warnings/errors; only Cargo's proc-macro-error2 v2.0.1 future-incompat note."
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "crates_checked": 16,
+      "unused_dependency_findings": 0,
+      "workspace_dep_unused_by_crates": 0
+    }
+  ],
+  "cron_test_matrix": {
+    "unit_tests": {
+      "binary": "waseem-gateway lib cron_scheduler::tests",
+      "passed": 13,
+      "failed": 0,
+      "names": [
+        "corrupt_persisted_metadata_is_rejected_instead_of_invented",
+        "callback_effect_and_failure_are_persisted_in_run_history",
+        "deleting_a_running_job_does_not_resurrect_it",
+        "event_trigger_is_rejected_on_create_and_update",
+        "update_distinguishes_omitted_null_and_value",
+        "startup_isolates_bad_schedule_and_event_rows",
+        "skip_cron_keeps_data_visible_and_refuses_execution",
+        "overlapping_run_is_skipped_and_recorded",
+        "overrun_does_not_cause_catch_up_burst",
+        "one_shot_scheduled_run_fires_once_and_disables",
+        "run_history_is_pruned_to_retention_limit",
+        "cron_session_trim_keeps_whole_turns_and_tool_pairs",
+        "run_errors_are_scrubbed_of_configured_secrets"
+      ]
+    },
+    "ws_integration_tests": {
+      "binary": "tests/cron_ws.rs (real GatewayService over loopback /ws, real SQLite cron.db, real loopback SSE HTTP provider)",
+      "passed": 9,
+      "failed": 0,
+      "names": [
+        "create_validation_and_delete_truth",
+        "update_semantics_trigger_and_null_clearing",
+        "run_records_success_error_secret_free_and_session_persisted",
+        "long_job_does_not_block_rpcs_and_same_job_overlap_is_skipped",
+        "one_shot_fires_once_then_disables",
+        "corrupted_schedule_row_does_not_block_startup_and_healthy_jobs_fire",
+        "skip_cron_env_lists_persisted_jobs_and_refuses_execution",
+        "restart_persists_state_and_stop_cancels_running_job_with_saved_session",
+        "cron_session_history_is_bounded_whole_turns"
+      ]
+    },
+    "related_regressions": {
+      "tests/abort_and_recovery.rs": "2/2 passed (operator abort persists interrupted partial turn and returns AGENT_FAILED 'Run aborted by operator'; disconnect finalizes partial turn and blocks concurrent mutation)",
+      "tests/shutdown.rs": "1/1 passed (HTTP stalled inference cancelled with 502 containing 'shutting down'; idle and active WS closed; sessions finalized interrupted with user message kept per W-P0-02)",
+      "tests/concurrency.rs": "2/2 passed (global run cap and permit release on disconnect)"
+    }
+  },
+  "real_defects_found_and_fixed_in_closing_pass": [
+    "run_message_with_images cancellation: interim edit kept polling operation after cancel, which left a hung provider stream running until response_timeout_secs and broke operator abort (abort_and_recovery failed). Fixed by dropping operation on cancel (closing checkpoint_tx so the detached writer runs finalize_interrupted), then awaiting bounded session-writer drain (10 s) before returning RUN_ABORTED_ERROR / SHUTTING_DOWN_ERROR.",
+    "wait_for_session_writers Notify lost-wakeup race: Notified future is now enable()d before loading session_writers count so a writer finishing between load and first poll cannot strand the waiter until timeout.",
+    "GatewayServer shutdown cleanup now calls abort_all_runs() (bounded writer wait) after begin_shutdown() so serve() returning implies interrupted turns are durably saved even for socket/HTTP runs whose outer futures were dropped by socket close.",
+    "Cron run overlap guard released before finish_run: run_job_task drops overlap_guard and permit before persisting the terminal run status, eliminating false 'previous run still running' skips immediately after a run reports success. (Already implemented in prior session; 42/42 sequential runs asserted real in cron_session_history_is_bounded_whole_turns.)",
+    "cron_ws stop test synchronization bug: started.recv() was consuming a stale fixture notification from the first job, stopping the gateway before the slow run ever checkpointed its user message. Test now drains started before cron.run; passes deterministically.",
+    "shutdown.rs line 122 previously asserted session messages.is_empty() after shutdown, which contradicted the documented W-P0-02 contract (ARCHITECTURE.md:27,31 and README.md:117) and only held due to writer timing. Updated to assert !is_processing, interrupted==true and user message retained, backed by deterministic writer drain.",
+    "ws_handler general RPC dispatch mapped WaseemError::Overloaded (cron.run queue saturation) to REQUEST_FAILED while README documented BUSY; Overloaded now maps to ErrorCode::Busy.",
+    "README method count constant reference stale at '38' while LIVE_METHODS and README table both have 43; updated to 43 and documented cron.run BUSY saturation case."
+  ],
+  "docs_updated": [
+    "README.md Scheduled jobs section documents cron.db + cron_runs retention, skip_missed misfire policy, overlap skip reason, run_id/cron.runs wire shapes, tri-state update null clearing, Event trigger rejection, OneShot disable, startup bad-row isolation, WASEEMBOT_SKIP_CRON=1 semantics and shutdown cancelled-session persistence.",
+    "docs/operations.md WASEEMBOT_HOME, cron.db and WASEEMBOT_SKIP_CRON entries updated to verified behavior.",
+    "TUI actions.rs and Web UI automation.js check result.deleted === true and refresh from server (W-P1-23 alignment)."
+  ],
+  "scope_not_proven": [
+    "Cron delivery to external messaging channels (Telegram/Slack/etc.) was not run live; pre-inference delivery target syntax/connection validation is covered by cron_ws, and actual delivery send path is the existing ChannelManager::send_message.",
+    "Cron model runs in integration tests used a real loopback OpenAI-compatible SSE HTTP fixture (deterministic controlled responses and stalls, not a model simulator claiming intelligence); no external paid/live LLM call was spent.",
+    "Queue-full cron.run BUSY mapping was verified via code path and WaseemError::Overloaded mapping; saturating all 100 command slots over live WS was not deterministically forced in an integration test."
+  ]
+}

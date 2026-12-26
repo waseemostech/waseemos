@@ -1,0 +1,140 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P0 batch 1 offline proof: W-P0-01, W-P0-02, W-P0-03, W-P0-04, W-P0-05, W-P0-06, W-P0-09",
+  "date_utc": "2026-12-24T21:23:28Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-gateway/src/ws_handler.rs": "627a28314a905d4cb0e9a488696ceff21815c3be5970f5942d978bf8773bce9f",
+      "crates/waseem-gateway/src/server.rs": "65e4e0485b9afc2933aeb70bfc7d195136756df7f4109b57a1ab1606a90f6a52",
+      "crates/waseem-gateway/src/runtime.rs": "8ca9ff82afa136543aac5234757e0e438cbc430e22976ac8dc56edb96b742201",
+      "crates/waseem-cli/src/onboarding.rs": "30ad4aa7a7d34064f6c11d59e897d9f9bc1c1daf13449994c33b280662d6c6c5"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 99072512,
+    "sha256": "e98727a4f10fc35f37c3b65b5de3a8ab7eea83c45519ee2f97dbbe939a50ce79"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/p0_final_fmt.log (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "duration_secs_approx": 337,
+      "counts": {
+        "suites": 34,
+        "passed": 197,
+        "failed": 0,
+        "ignored": 4,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/p0_final_test.log"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/p0_clippy3.log"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/p0_final_build.log"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "observed": {
+        "auth_status_over_ws_ok_true": true,
+        "auth_status_result": {
+          "status": "signed_in",
+          "message": "Logged in using ChatGPT"
+        },
+        "auth_status_unrouted_over_ws": false,
+        "cron_delete_missing_returns_true": true,
+        "graceful_shutdown_exit_0": true,
+        "secrets_absent_from_logs": true
+      },
+      "required_for_pass": true,
+      "evidence_log": "local machine C:/Users/waseem/AppData/Local/Temp/local_binary_smoke_p0.log"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-gateway --test auth_rpc --locked",
+      "exit_code": 0,
+      "passed": 1,
+      "covers": "W-P0-01"
+    },
+    {
+      "command": "cargo test -p waseem-cli --test gateway_lock --locked",
+      "exit_code": 0,
+      "passed": 1,
+      "covers": "W-P0-03"
+    },
+    {
+      "command": "cargo test -p waseem-channels --test secret_scrub --locked",
+      "exit_code": 0,
+      "passed": 3,
+      "covers": "W-P0-05"
+    },
+    {
+      "command": "cargo test -p waseem-gateway --lib --locked (runtime::tests quarantine + sender_policy_tests)",
+      "exit_code": 0,
+      "covers": "W-P0-06, W-P0-09"
+    },
+    {
+      "command": "cargo test -p waseem-cli --locked (onboarding validate_candidate unit test)",
+      "exit_code": 0,
+      "passed": 3,
+      "covers": "W-P0-04"
+    },
+    {
+      "command": "cargo test -p waseem-agent --test coding_tools --locked (durable_checkpoints_record_executed_tool_side_effect)",
+      "exit_code": 0,
+      "covers": "W-P0-02"
+    }
+  ],
+  "scope_proven": [
+    "Offline unit/integration tests, strict Clippy, rustfmt, full workspace build on rustc 1.99.1",
+    "Real spawned waseemos.exe over loopback TCP HTTP + RFC 6455 WebSocket with isolated temp WASEEMBOT_HOME",
+    "auth.status/auth.login routed over /ws to real Codex CLI process protocol via test-only helper fixture (W-P0-01)",
+    "Exclusive data-dir lock enforced inside server start; second process with --force fails with lock error (W-P0-03)",
+    "Pre-save config validation, no Tailscale 'tailnet' option, no-echo secret input (W-P0-04)",
+    "Secret scrubbing of Telegram token URLs and BlueBubbles password query/body with canary tests (W-P0-05)",
+    "Telegram group sender_id populated and route_message fail-closed on missing group sender (W-P0-06)",
+    "Quarantine policy for corrupt/future/mismatched session files, byte-identical preservation, fail_closed option (W-P0-09)",
+    "Incremental durable session checkpoints after each state mutation so executed tool side effects survive detached futures (W-P0-02 core; client timeout alignment and real agent.abort RPC remain in W-P0-02 follow-up)"
+  ],
+  "scope_not_proven": [
+    "Live hosted AI model inference (smoke targets closed loopback port 127.0.0.1:9 for 502 error path only)",
+    "Live Telegram/Discord/Slack/WhatsApp/Signal/iMessage/BlueBubbles accounts and servers",
+    "Browser CDP button click acceptance (no Chromium/Edge CDP probe run in this pass)",
+    "Windows ConPTY PTY echo-suppression test for onboarding password input (unit validation + no-echo code verified; PTY capture not run)",
+    "Docker / Trivy / Gitleaks / cargo audit",
+    "The 4 #[ignore] external tests"
+  ],
+  "live_external_checks": []
+}

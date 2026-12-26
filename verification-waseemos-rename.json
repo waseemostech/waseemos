@@ -1,0 +1,142 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Complete rename waseembot -> waseemos / WaseemOS with legacy fallback",
+  "date_utc": "2026-12-25T21:42:00Z",
+  "reconstructed": false,
+  "working_directory": "D:/waseembot-rust-codex-docker-observability",
+  "decisions": {
+    "binary": "waseemos (target/debug/waseemos.exe)",
+    "brand": "WaseemOS",
+    "crates": "16 crates renamed waseem-* -> waseemos-* (directories crates/waseemos-*, Cargo package names waseemos-*, Rust lib crates waseemos_*), binary package waseemos-cli with [[bin]] name = waseemos",
+    "types": "WaseemBotConfig -> WaseemosConfig; waseembot_home() -> waseemos_home()",
+    "env_vars": "WASEEMBOT_* -> WASEEMOS_* primary, legacy WASEEMBOT_* fallback via waseemos_config::env_compat (var/var_os) and direct browser fallback",
+    "paths": "Default config <home>/waseemos.json (fallback to existing legacy waseembot.json), default home ~/.waseemos (fallback to legacy WASEEMBOT_HOME env and existing ~/.waseembot directory)",
+    "lockfile": "External dependency package versions preserved bit-identical to pre-rename Cargo.lock"
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "pre_rename_backup": "target/pre_rename_backup (288 source/doc/config files copied before rename)",
+    "key_files_sha256": {
+      "Cargo.toml": "b351ff5018557a15b1f924ffcfc4cb5b308d4c62e325d203e5435d4843c63d67",
+      "Cargo.lock": "7982495832c18de691a3ddc0574e7d7eef51cdbb456bfbfd3b123b313d555d51",
+      "Dockerfile": "0662ed43e3ef075bba6dc5bec4f9148eef2162392936492db3ec66897e34e19d",
+      "compose.yaml": "0c4de09241936ceb95fd287087c6f1d4227867bed7a53be7c310048466e9ac3d",
+      "compose.ollama.yaml": "ad05579f60ac5655e0b450b4f26623defbb0675f7aa23ab196bb772072e5ebd0",
+      "crates/waseemos-cli/Cargo.toml": "69779f49dd18c2f3304efcfa3834ff43d8cc248ba86269e5f5271ca79d30193a",
+      "crates/waseemos-cli/build.rs": "e8ac73c7a6053e62ed086bb96ad13708df0049d90a2a0ecaf4c1a2d22a3a3cec",
+      "crates/waseemos-cli/assets/waseemos.rc": "12d71e7563236f97b61dd5199c4b2401ff85413aedf2d80097e745bf27adcd2b",
+      "crates/waseemos-config/src/paths.rs": "1734a8952b5f849dca658891830278a63a7293fb23f2b5d82dbca3957c45b5eb",
+      "crates/waseemos-config/src/env_compat.rs": "132ac756d5298372649888088e1a8e95482d3460c03208c6560cead69cc9cfc7",
+      "crates/waseemos-config/src/lib.rs": "d57ec2533c10e7ad13ae11dc80845ef6dde03d67e901e9dcadf59304b9ea03c3",
+      "crates/waseemos-gateway/src/auth.rs": "640108732d41d5f9ed632f03b53a83a18c43a3a9515068a7da5dbbecd228c754",
+      "scripts/check-deps.py": "3fd0d2dfff34048caaa5dea16728d04e178fe192e22330cb75d56b02e99f5c4d",
+      "branding-provenance.json": "bc006158658a756c6e88b6b8002951d14dddd45623a7dbc95dfa6916fe9bc0f7",
+      "target/waseemos-binary-smoke.json": "0177ffe3467f347f8e88172dc5d6937b052acb854c1069d48cbe691e24e1f8de"
+    },
+    "external_lockfile_version_diffs": {}
+  },
+  "offline_gates_observed": [
+    {
+      "command": "cargo check --workspace --all-targets --locked --offline",
+      "exit_code": 0,
+      "warnings": 0
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suite_result_lines": 53,
+        "passed": 327,
+        "failed": 0,
+        "ignored": 7
+      },
+      "log": "target/logs/rename_test.log"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "log": "target/logs/rename_clippy.log"
+    },
+    {
+      "command": "cargo build --bin waseemos --locked",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test protocol_sync --locked (re-run after README prose edit)",
+      "exit_code": 0,
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "crates_checked": 16,
+      "unused_dependency_findings": 0,
+      "workspace_dep_unused_by_crates": 0
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "links_checked": 94,
+      "items": 44,
+      "failures": 0
+    }
+  ],
+  "real_binary_smoke": {
+    "passed": true,
+    "binary": "target/debug/waseemos.exe",
+    "checks_passed": 4,
+    "checks_total": 4,
+    "checks": [
+      {
+        "name": "waseemos.exe --help exits 0 with WaseemOS branding and waseemos usage",
+        "ok": true,
+        "detail": {
+          "code": 0,
+          "head": "WaseemOS is a personal AI assistant you run on your own devices.\nIt answers you on WhatsApp, Telegram, Slack, Discord, Signal, iMessage, and more.\n\nby Muhammad "
+        }
+      },
+      {
+        "name": "legacy WASEEMBOT_HOME + legacy waseembot.json are loaded and used as data dir",
+        "ok": true,
+        "detail": {
+          "exitCode": 0,
+          "model": "ollama/legacy-config-model"
+        }
+      },
+      {
+        "name": "new WASEEMOS_HOME + waseemos.json override legacy WASEEMBOT_HOME",
+        "ok": true,
+        "detail": {
+          "exitCode": 0,
+          "model": "ollama/new-config-model"
+        }
+      },
+      {
+        "name": "legacy WASEEMBOT_GATEWAY_TOKEN env var authenticates through env_compat fallback",
+        "ok": true,
+        "detail": {
+          "exitCode": 0
+        }
+      }
+    ]
+  },
+  "legacy_fallback_unit_tests": [
+    "env_compat::tests::new_env_wins_and_legacy_is_fallback",
+    "paths::tests::resolve_home_prefers_new_env_then_legacy_env_then_existing_dirs",
+    "paths::tests::config_path_falls_back_to_existing_legacy_json_only_when_new_missing"
+  ],
+  "intentional_non_renames": [
+    "Physical checkout directory D:/waseembot-rust-codex-docker-observability was not renamed (active IDE workspace root path).",
+    "User's existing on-disk C:/Users/waseem/.waseembot directory was not moved or deleted (personal home directory safety); code automatically falls back to it until ~/.waseemos exists.",
+    "Historical verification-*.json snapshots were left byte-unmodified because they record pre-rename observed commands, binary SHA-256 values and paths; rewriting them would falsify historical evidence. verify-docs.py only checks referenced filenames, all of which still exist.",
+    "Personal author name (Muhammad Waseem Akram / Waseem Jutt), GitHub owner (waseemjutt814), actual GitHub repository URL (waseembot-rust), default workspace folder ~/waseem and Telegram test handle @waseem_real_bot were left unchanged.",
+    "Historical pre-rename local verification JSON filenames listed in WORK.md are retained so verify-docs.py existence checks pass."
+  ]
+}

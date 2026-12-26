@@ -1,0 +1,89 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "W-P1-10 webhook persistence, replay across restart, delivery truth, config and presets",
+  "date_utc": "2026-12-25T22:32:00Z",
+  "reconstructed": false,
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "key_files_sha256": {
+      "crates/waseemos-config/src/schema.rs": "1a8d98bbc4c82b1b1794c213281190722798886c51273a1e560106fec2dd62c7",
+      "crates/waseemos-config/src/validation.rs": "38066724a3e857d511afb6c6ec71523a23f5308960a9ee35be421320fac88bd5",
+      "crates/waseemos-gateway/src/webhook.rs": "968a050ca62e0e90ce054a36d0e834c62fee124f87ab109142d51ef493635197",
+      "crates/waseemos-gateway/src/webhook_store.rs": "8527743ad5a135fe09e8a5c54278b181a675ef28aff8767a2b40c9a3513fb499",
+      "crates/waseemos-gateway/src/runtime.rs": "32998d80b1b8d4b4dca432228f03f6cf5e9c0674ff3668e9632c2fe1b3243b4d",
+      "crates/waseemos-gateway/src/ws_handler.rs": "cb51085766f877a41a3b7b52ee03226ef32d3d4a89cbc7ab391bffdfd5b165fb",
+      "crates/waseemos-gateway/src/lib.rs": "493d861340612ffa1465a7f047ded2a466cb750d08be99e1e8a748d78b95eb00",
+      "crates/waseemos-gateway/tests/webhooks_persistence.rs": "abda160cdc1ef34825b02b3106b3b2aeb9b79ae05b00eec854d789d95905bac2",
+      "crates/waseemos-gateway/tests/protocol_sync.rs": "277f72bcaadf4d3d82bba75eb5d825bbc863619c71db890fcf79bad08658afbd",
+      "crates/waseemos-gateway/tests/http_chat_errors.rs": "06ba320c695c110bab6c639ef2836c476de517e298429fddf07ae4c6c3500786",
+      "crates/waseemos-config/tests/config_strictness.rs": "f308b199485f7ad7d8cc156c0b42233e9080729c9152212b4a4dddf625397fb4",
+      "README.md": "1dbaa88ce7a0cf70595f6712d376d10b10dbaf794eacf3cfc2ca7b62ad51d89b",
+      "docs/operations.md": "1d84264b22695bf2b27590c05c55dfa3465ff8fe4e36589701525898b4b53da9"
+    }
+  },
+  "offline_gates_observed": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suite_result_lines": 54,
+        "passed": 337,
+        "failed": 0,
+        "ignored": 7
+      },
+      "log": "target/logs/p1_10_test.log",
+      "note": "Full suite passed on final runtime code. Afterwards only 3 test-only struct initializers in webhooks_persistence.rs were rewritten to satisfy clippy::field_reassign_with_default; webhooks_persistence binary was re-run after that edit (5/5 passed below) and full strict Clippy re-run exit 0."
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test webhooks_persistence --locked (post-lint cleanup re-run)",
+      "exit_code": 0,
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "log": "target/logs/p1_10_clippy.log"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "crates_checked": 16,
+      "unused_dependency_findings": 0,
+      "workspace_dep_unused_by_crates": 0
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "failures": 0
+    }
+  ],
+  "tests_added_and_verified": {
+    "integration_suite": {
+      "file": "crates/waseemos-gateway/tests/webhooks_persistence.rs",
+      "passed": 5,
+      "failed": 0,
+      "covers": [
+        "endpoints_and_nonces_survive_restart_and_nonces_expire: 3 gateway restarts on same data dir, webhooks.list persistence, redacted secret and config.get default_secret redaction, body-hash nonce replay 409 across restart, 1s replay_window_secs expiry with SQLite row prune verified via rusqlite, ephemeral non-persistence, custom_headers unknown-field rejection, truthful persisted delete",
+        "signature_formats_matrix_and_error_statuses: Hex sha256= and raw hex and wrong HMAC; Base64 valid/invalid; Raw mismatch; Stripe t/v1 valid, stale t valid HMAC 401, multiple v1 any-valid accepted; Slack valid v0=, missing timestamp 401, stale timestamp 401, missing v0= 401",
+        "rate_limit_and_unknown_ids_over_http: rate_limit_per_minute=3 gives 3x200 then 4th 429 before HMAC; 40 random unknown IDs all 404 with zero 429",
+        "target_session_errors_framing_bounds_and_transform: 502 sanitized body free of internal path/canary; failed delivery deletes nonce row in webhooks.db; missing transform pointer 400 and does not consume nonce; retry 200 with output_text and session:<id> in delivered_to; untrusted-webhook-payload framing verified in persisted session user messages; >64 KiB prompt 413 before model call with provider call count unchanged and nonce not consumed; invalid template/header rejected at register",
+        "broadcast_counts_custom_base_path_and_ephemeral_config: custom base_path /hooks serves while /webhook returns 404; connected real WS client receives webhook.received event frame; broadcast_clients_enqueued 1 then 0 after client disconnect; delivered_to empty with no UUIDs; hostile base_path /ws rejected by GatewayState::new without router panic"
+      ]
+    },
+    "unit_tests": "webhook.rs 4 unit tests (unsigned requests never poison replay cache, 250 unknown IDs never grow rate_limiter map, presets verify real HMAC incl fixed simple(), Raw parse/mismatch and transform types); validation.rs 3 unit tests (16 hostile base_path values rejected, numeric bounds, JSON defaults); config_strictness.rs key set updated and 4/4 pass",
+    "existing_regressions": "protocol_sync.rs updated (delivered_to [], broadcast_clients_enqueued == 1, custom_headers removed) 3/3 pass; http_chat_errors.rs updated 3/3 pass"
+  },
+  "workspace_incident_note": "An external script/process (not this session, finished by 03:00:28 local) modified files in this checkout in two passes at 02:58:52 and 03:00:28 using regexes (waseembot case-insensitive -> lowercase waseemos, and bot+whitespace -> os), corrupting legacy WASEEMBOT_ strings and identifiers like mentioned_bot. Every externally touched file was located by exact mtimes and backup-context matching, restored to clean state, and verified by full workspace tests (337 passed / 0 failed) and strict Clippy exit 0.",
+  "scope_not_proven": [
+    "Unix 0600 chmod branch is behind cfg(unix) and was not executed on this Windows host; Windows DB file ACL inheritance and all runtime paths were compiled and tested on Windows.",
+    "Real external senders (GitHub/Stripe/Slack live services) were not invoked; HMAC-SHA256, timestamp windows and replay nonces were computed and verified for real over HTTP.",
+    "Reverse-proxy timeout guidance was documented and synchronous behavior tested on loopback; not tested behind a live reverse proxy."
+  ]
+}

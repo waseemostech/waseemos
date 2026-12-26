@@ -1,0 +1,70 @@
+{
+  "date": "2026-10-17",
+  "scope": "ChatGPT-inspired light/dark embedded web app and colored Rust terminal",
+  "executable": {
+    "path": "C:\\Users\\waseem\\Desktop\\waseemos-rust\\waseemos.exe",
+    "sha256": "2e87d31bf9248fb863ae54aa454f397ecea4b31ab3264ae61d5e8a6ed6874c25",
+    "bytes": 96460800,
+    "profile": "dev (unoptimized)",
+    "embedded_app_files": 24
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit": 0
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit": 0,
+      "log": "target/themed-build.log"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit": 0,
+      "log": "target/themed-tests.log",
+      "passed": 160,
+      "failed": 0,
+      "ignored": 2
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit": 0,
+      "log": "target/themed-clippy.log"
+    },
+    {
+      "command": "target/debug/examples/ui_probe.exe http://127.0.0.1:18994",
+      "exit": 0,
+      "log": "live-themed-web.log",
+      "desktop": [
+        1440,
+        1000
+      ],
+      "mobile": [
+        390,
+        844
+      ],
+      "model": "actual Ollama qwen3:1.7b",
+      "real_reply": "15",
+      "theme_persistence": "actual reload",
+      "navigation": "both themes and all feature views; mobile open/close/backdrop/Escape/New chat",
+      "layout": "no horizontal overflow; welcome and composer do not overlap",
+      "branding": "original SVG/ICO bytes; no recoloring filters",
+      "screenshots": [
+        "docs/images/web-light.png",
+        "docs/images/web-dark.png",
+        "docs/images/web-mobile-light.png",
+        "docs/images/web-mobile-dark.png"
+      ]
+    },
+    {
+      "command": "actual packaged EXE PTY launch and F8/F9/F12",
+      "exit": 0,
+      "evidence": "live-themed-tui-results.json"
+    }
+  ],
+  "notices": [
+    "proc-macro-error2 2.0.1 upstream future-compatibility notice remains; not suppressed",
+    "One overlapping browser/test run failed with OS disk-space error 112; failed log preserved as target/themed-tests-resource-failure.log. Final isolated full suite passed.",
+    "Two opt-in external tests were not enabled; hosted provider access is not established by these checks."
+  ]
+}

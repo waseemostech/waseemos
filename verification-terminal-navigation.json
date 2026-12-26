@@ -1,0 +1,85 @@
+{
+  "verified_at": "2026-10-17T15:29:06.263650-07:00",
+  "scope": "Polished terminal with arrow/Enter/Tab focus navigation, shared clickable action controls, list/form movement, UTF-8 cursor editing and canonical workspace boundary",
+  "executable": {
+    "path": "C:\\Users\\waseem\\Desktop\\waseemos-rust\\waseemos.exe",
+    "sha256": "8b6cd21daf016d6957a8b0e1af26e83364e12e7db2b8b4029fa8dcacc66e22fb",
+    "bytes": 96526848,
+    "modified": "2026-10-17T15:24:04.447989-07:00",
+    "profile": "dev (unoptimized)"
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit": 0,
+      "log": "target/navigation-clippy.log"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit": 0,
+      "passed": 170,
+      "failed": 0,
+      "ignored": 2,
+      "log": "target/navigation-tests.log"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit": 0,
+      "log": "target/navigation-build.log"
+    }
+  ],
+  "runtime": {
+    "binary": "packaged root EXE",
+    "launch": "no arguments from another working directory; isolated navigation-home",
+    "function_keys_used": false,
+    "keyboard": "Arrow page selection, Enter content, text Home/Right/End insertion, Tab to buttons, Right/Enter Send; earlier live draft masking/cancellation also exercised",
+    "mouse": "Page tabs, Up folder/root disabled, Web off/on, Quit",
+    "provider": "actual Ollama qwen3:1.7b",
+    "question": "What is 11 plus 12? Reply with just the number.",
+    "reply": "11 plus 12 is 23.",
+    "session": "tui:7596-1792275905417336700",
+    "web_off": {
+      "/": 503,
+      "/api/health": 200
+    },
+    "web_on": 200,
+    "file_preview": "actual verified.txt bytes and random marker visible",
+    "quit_exit": 0,
+    "owned_listener_offline": true,
+    "evidence": [
+      "target/navigation-final-pty-transcript.json",
+      "target/navigation-live-results.json",
+      "target/navigation-final-durable-session.json"
+    ]
+  },
+  "render_regressions": {
+    "sizes": [
+      [
+        70,
+        22
+      ],
+      [
+        80,
+        24
+      ],
+      [
+        120,
+        40
+      ]
+    ],
+    "all_pages": true,
+    "credentials_masked": true,
+    "cursor_unicode_boundary_tests": true,
+    "form_refresh_preserves_draft": true
+  },
+  "embedded_web_files_unchanged": 24,
+  "packaging": "An already-running user process prevented overwriting the old root EXE. Its image file was moved to target/waseemos-before-navigation-20261017-1514.exe; the user process was preserved. Current root and target/debug EXEs match. Existing open windows retain their old code until restarted.",
+  "notices": [
+    "Two external opt-in tests remain ignored; actual local model/terminal acceptance is recorded separately.",
+    "Upstream proc-macro-error2 2.0.1 future-compatibility notice remains, without suppression."
+  ]
+}

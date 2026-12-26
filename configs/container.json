@@ -1,0 +1,23 @@
+{
+  "agent": {
+    "model": "ollama/qwen3:1.7b",
+    "access": "workspace",
+    "coding_mode": true,
+    "thinking": "high",
+    "max_rounds": 64,
+    "context_tokens": 6144,
+    "max_tokens": 2048
+  },
+  "agents": { "defaults": { "workspace": "/workspace" } },
+  "gateway": {
+    "bind": "0.0.0.0",
+    "port": 18789,
+    "auth": { "mode": "token" }
+  },
+  "providers": {
+    "ollama": {
+      "base_url": "http://host.docker.internal:11434",
+      "request_options": { "options": { "num_ctx": 8192 } }
+    }
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 2 offline proof: W-P1-07 (Option B — waseem-media defects fixed, real audio/video/transcribe tools integrated)",
+  "date_utc": "2026-12-25T01:08:10Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "external_prerequisites": {
+    "ffmpeg": {
+      "version_line": "ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers",
+      "path_on_test_machine": "C:/Users/waseem/bin/ffmpeg.exe (copied from C:/tools/ffmpeg/bin/ffmpeg.exe)",
+      "provenance": "real static Windows binary extracted from npm package @ffmpeg-installer/win32-x64@4.1.0 (downloaded from registry.npmjs.org)"
+    },
+    "ffprobe": {
+      "version_line": "ffprobe version 2023-02-13-git-2296078397-essentials_build-www.gyan.dev Copyright (c) 2007-2023 the FFmpeg developers",
+      "path_on_test_machine": "C:/Users/waseem/bin/ffprobe.exe (copied from C:/tools/ffmpeg/bin/ffprobe.exe)",
+      "provenance": "real static Windows binary extracted from npm package @ffprobe-installer/win32-x64@5.1.0 (downloaded from registry.npmjs.org)"
+    },
+    "note": "Real FFmpeg/ffprobe are required by crates/waseem-media/tests/media_pipeline.rs and crates/waseem-agent/tests/media_tools.rs; tests resolve WASEEMBOT_TEST_FFMPEG/WASEEMBOT_TEST_FFPROBE or PATH and fail loudly when missing. CI installs FFmpeg on Linux/Windows/macOS runners (.github/workflows/ci.yml)."
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-media/src/lib.rs": "b97593c83c410c57b45df4f03ad1d519be1e6f4c162f056a1881050b265599ed",
+      "crates/waseem-media/src/process.rs": "953fd484141971a53c480dd79dba0d2a13703685d8dc24869ac8c60693636f96",
+      "crates/waseem-media/src/audio.rs": "c7feb6ef650a9adc4b382102d72a4525eb9b8aa325ecfe7f6893cd40c33a5904",
+      "crates/waseem-media/src/video.rs": "bc9dfd622a4a691a2e64cd3145016d1e9b7069870654db3f6b68b104de8c625a",
+      "crates/waseem-media/src/transcribe.rs": "8a871541a66989b927038c4fc9fd0b0a6948815952b55095c0334c0d61c6f6e5",
+      "crates/waseem-media/src/image.rs": "4f4e114043179c0485257d63617e967858819eeaf57b6a35a1a0b9851f891f32",
+      "crates/waseem-media/tests/media_pipeline.rs": "7d38448893cbaa9b913d3f6ec13b4155f0b25ae01edd1f2b050d25f6974b596b",
+      "crates/waseem-media/tests/transcription_http.rs": "36cdb6041d890df2785917a4dd0c142a66e898ea2007a6982605e25c6628a780",
+      "crates/waseem-media/tests/live_transcription.rs": "f5538530f209751abf50fe915c77e03a988267204b0e6b7d9e5b0f90a813267d",
+      "crates/waseem-media/Cargo.toml": "db425b295f4f36837e51774a528a46cef980672b57a90a7fd0c378e1a9e61e0a",
+      "crates/waseem-agent/src/tools/media.rs": "7984230d7bfec86137d9d7692f6737a3b6eac86d9a3c5fb6c1d885bec4e33ba7",
+      "crates/waseem-agent/src/tools/mod.rs": "b7c3ea254b6ba86aece710df763fa0a3f6c45a448ea4d0822fb66c29ff8b7ded",
+      "crates/waseem-agent/tests/media_tools.rs": "6d69d3fe712a06b142230624e8a9ed089c29bb7606dcc361f0d20ad7e8d1a4a8",
+      "crates/waseem-config/src/schema.rs": "6a64fac86f4f5897b3e6a510ce9d43302175c866f1c204ab31b41e3d5c99e0ac",
+      "crates/waseem-config/src/validation.rs": "d829cebf4f3a71de91c97f794c01dee4b3a49806d1553cfe3c159f7a7d1ca94e",
+      "crates/waseem-gateway/src/runtime.rs": "cf074eb9a02318aa0fe2f553e0d33bd8e82bcf3e12c49d36d286b828184faf91",
+      ".github/workflows/ci.yml": "3edfd9749602706d99c6e3c209a92604ea4a9a8854ee890ac7cdb4af211665b4",
+      "Cargo.lock": "3bf644e7915264c9ad2650dc80f1ba3d55eb4708b58893c7c7c2aeda63fe0916"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 100395520,
+    "sha256": "6f0f8a071c112948b80b61a9777798a8c62e819d5792193c2d4c5a56c2d84ba9"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 43,
+        "passed": 268,
+        "failed": 0,
+        "ignored": 6,
+        "non_ok_suites": []
+      },
+      "note": "6 ignored = previous 4 (real desktop, real browser x2, live Ollama) + 2 new opt-in live transcription tests in crates/waseem-media/tests/live_transcription.rs",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1b_test.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1b_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1b_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0,
+        "cargo_lock_packages": 691
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "observed": {
+        "lock_packages": 691,
+        "waseem_packages": 16,
+        "fixture_sha256_ok": 10,
+        "fixture_sha256_bad": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 86,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-media --lib --locked",
+      "exit_code": 0,
+      "passed": 39,
+      "covers": "W-P1-07 unit tests: single combined -af chain (loudnorm then silenceremove, exactly one -af), option validation, atempo chain products 0.25x..100x, summary filter graph with/without audio, VideoFormatInfo missing/numeric/string bit_rate, upload MIME/magic detection + mismatched-extension rejection, response parsing with/without words, local whisper model validation, bounded subprocess timeout/stderr"
+    },
+    {
+      "command": "cargo test -p waseem-media --test media_pipeline --locked",
+      "exit_code": 0,
+      "passed": 9,
+      "covers": "W-P1-07 real FFmpeg/ffprobe pipeline: for_whisper preprocessing of generated 3s sine + 2s leading-silence removal (4s -> <3s), stale chunk isolation + unique dir cleanup, 8x and 4x summary A/V sync within 0.2s, silent-video summary, frame extraction/copy/drop cleanup, fake-ffmpeg timeout kills recorded PID and never completes, bounded stderr tail on failure, ffprobe stderr detail surfaced, real ffprobe JSON without bit_rate deserializes"
+    },
+    {
+      "command": "cargo test -p waseem-media --test transcription_http --locked",
+      "exit_code": 0,
+      "passed": 10,
+      "covers": "W-P1-07 hosted transcription wire contract against local HTTP fixture: wav -> filename clip.wav + audio/wav (never audio/mpeg), mp3 -> audio/mpeg, model gpt-4o-transcribe/gpt-4o-mini-transcribe/whisper-1 sent verbatim, verbose_json + repeated timestamp_granularities[]=segment|word, words returned verbatim, missing words -> None (no synthesis), translate -> /audio/translations, 401 error status + bounded body, local whisper -otxt -of <temp> -nt output file read + stderr failure + timeout"
+    },
+    {
+      "command": "cargo test -p waseem-media --test live_transcription --locked",
+      "exit_code": 0,
+      "passed": 0,
+      "ignored": 2,
+      "covers": "W-P1-07 opt-in live tests (not run: require OPENAI_API_KEY / real whisper.cpp + model + speech WAV)"
+    },
+    {
+      "command": "cargo test -p waseem-agent --test media_tools --locked",
+      "exit_code": 0,
+      "passed": 7,
+      "covers": "W-P1-07 agent integration: audio/video/transcribe hidden+denied by default and listed with prerequisites when tools.media.enabled=true; real audio info/convert (16k mono) and workspace-scope rejection of outside input/escaping output; missing ffmpeg/ffprobe actionable prerequisite errors; real video info/extract_frames/summary (audio + silent); hosted transcribe against local fixture incl. detailed words + missing API-key env error; local whisper fixture + hosted-only errors + missing model error; end-to-end scripted AgentRunner run calling the audio tool on a real workspace WAV"
+    },
+    {
+      "command": "cargo test -p waseem-config --locked",
+      "exit_code": 0,
+      "passed": 15,
+      "covers": "W-P1-07 tools.media schema defaults (enabled=false) and validation ranges/backends/model strings/URLs"
+    },
+    {
+      "command": "cargo test -p waseem-agent --locked",
+      "exit_code": 0,
+      "passed": 24,
+      "ignored": 2,
+      "covers": "agent lib 8 + coding_tools 9 + media_tools 7 passed; host_browser 1 + desktop native 1 ignored"
+    },
+    {
+      "command": "cargo test -p waseem-gateway --locked",
+      "exit_code": 0,
+      "passed": 26,
+      "covers": "gateway lib 26 tests pass with the new tools.media config section (configure_media wiring)"
+    }
+  ],
+  "scope_proven": [
+    "All W-P1-07 defects fixed: single -af filter chain (loudnorm + silenceremove), timeouts + kill_on_drop + bounded stderr on every FFmpeg/ffprobe/whisper call (Windows taskkill /T /F tree kill on timeout), reqwest connect/total timeouts + bounded bodies, verbatim OpenAiTranscriptionModel strings, real MIME/filename detection from extension + magic bytes, timestamp_granularities[] for detailed transcription with honest None words, local whisper -otxt -of <temp> -nt reading the real .txt file after model validation, chained atempo up to 100x with silent-video handling, optional VideoFormatInfo.bit_rate, unique per-call temp dirs for chunks/frames",
+    "Real audio/video/transcribe tools registered in ToolRegistry behind explicit validated config tools.media.enabled (default false) with real per-call prerequisite probes, workspace-scoped input/output path resolution (lexical normalization + canonical ancestor check), size and duration limits, and honest tool descriptions",
+    "Real FFmpeg/ffprobe pipeline tests executed against actual binaries (versions recorded above); multipart transcription tests executed against a real local HTTP fixture; agent tool integration and scripted AgentRunner end-to-end test executed",
+    "Config validation for tools.media (ranges, backend-specific required fields, model allowlist, http(s) base URL); README/ARCHITECTURE/docs/operations.md updated; CI installs FFmpeg on all runners"
+  ],
+  "scope_not_proven": [
+    "Live hosted transcription (crates/waseem-media/tests/live_transcription.rs, #[ignore]): no OPENAI_API_KEY was available on this machine; not run",
+    "Live local whisper.cpp transcription (#[ignore]): no whisper executable/model/speech WAV on this machine; not run",
+    "FFmpeg 4.1-dev (2018) + ffprobe 2023 build were used locally; newer FFmpeg versions (installed by CI) were not executed here",
+    "Live hosted AI model inference, live messaging channels, Docker/Trivy/Gitleaks/cargo audit (docker CLI absent), CDP browser probes, and the 4 pre-existing #[ignore] external tests (real desktop, real browser x2, live Ollama)",
+    "The Docker image does not bundle FFmpeg; media tools inside the container require ffmpeg/ffprobe to be provided (documented in docs/operations.md)"
+  ],
+  "live_external_checks": []
+}

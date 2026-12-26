@@ -1,0 +1,21 @@
+{
+  "agent": {
+    "model": "ollama/qwen3:0.6b"
+  },
+  "gateway": {
+    "bind": "loopback",
+    "port": 18789
+  },
+  "providers": {
+    "ollama": {
+      "base_url": "http://127.0.0.1:11434",
+      "request_options": {
+        "think": false,
+        "options": {
+          "num_ctx": 2048,
+          "num_predict": 256
+        }
+      }
+    }
+  }
+}

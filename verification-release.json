@@ -1,0 +1,137 @@
+﻿{
+    "schema_version":  "waseemos-verification-v1",
+    "title":  "Pinned-toolchain release build and post-upgrade quality gates",
+    "date_utc":  "2026-12-26T05:22:19Z",
+    "reconstructed":  false,
+    "source_identity":  {
+                            "git_present":  true,
+                            "commit_sha":  null,
+                            "identity_basis":  "uncommitted workspace snapshot; exact commands and artifact hash recorded inline"
+                        },
+    "toolchain":  {
+                      "rustc":  "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+                      "cargo":  "cargo 1.99.1 (5f94df478 2026-08-27)",
+                      "target":  "x86_64-pc-windows-msvc"
+                  },
+    "checks":  [
+                   {
+                       "command":  "cargo test --workspace --all-targets --locked",
+                       "exit_code":  0,
+                       "result":  "All workspace test targets passed with FFmpeg/ffprobe 8.1.2 on PATH. Environment-gated live credentials, local model and interactive desktop tests remained ignored."
+                   },
+                   {
+                       "command":  "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+                       "exit_code":  0,
+                       "result":  "All targets and optional adapters, including WhatsApp 0.9, passed strict Clippy."
+                   },
+                   {
+                       "command":  "cargo build --release --workspace --locked",
+                       "exit_code":  0,
+                       "result":  "Optimized Windows release workspace built successfully."
+                   },
+                   {
+                       "command":  "target/release/waseemos.exe --version",
+                       "exit_code":  0,
+                       "stdout":  "waseemos 0.1.0"
+                   },
+                   {
+                       "command":  "target/release/waseemos.exe --help",
+                       "exit_code":  0,
+                       "result":  "The release executable printed its actual CLI usage and command list."
+                   },
+                   {
+                       "command":  "cargo fmt --all -- --check",
+                       "exit_code":  0
+                   },
+                   {
+                       "command":  "cargo audit --no-yanked --no-fetch",
+                       "exit_code":  0,
+                       "result":  "0 vulnerabilities across 693 locked dependencies; 3 allowed unmaintained-crate warnings (chrono 0.4.46, paste 1.0.15, proc-macro-error2 2.0.1). This cached advisory-database check skips registry yanked-version queries and advisory database fetching."
+                   },
+                   {
+                       "command":  "cargo fmt --all -- --check",
+                       "exit_code":  0,
+                       "result":  "Workspace formatting check passed after formatting the new concurrency regression tests."
+                   },
+                   {
+                       "command":  "python scripts/verify-docs.py",
+                       "exit_code":  0,
+                       "stdout":  "Documentation verification passed: 6 files, 54 relative links, 45 live WS methods, 7 open backlog items."
+                   },
+                   {
+                       "command":  "python -m unittest discover -s scripts/tests -v",
+                       "exit_code":  0,
+                       "counts":  {
+                                      "passed":  5,
+                                      "failed":  0
+                                  },
+                       "result":  "Includes schema-to-README AgentConfig default drift detection and negative path, method-list, link-escape and image-digest tests."
+                   },
+                   {
+                       "command":  "node --test scripts/tests/web_ui_test.mjs",
+                       "exit_code":  0,
+                       "counts":  {
+                                      "passed":  1,
+                                      "failed":  0
+                                  }
+                   },
+                   {
+                       "command":  "cargo test -p waseemos-gateway concurrent_store_operations_keep_sqlite_rows_consistent --locked",
+                       "exit_code":  0,
+                       "counts":  {
+                                      "passed":  1,
+                                      "failed":  0
+                                  },
+                       "result":  "Concurrent test saves 64 cron jobs, reloads all rows, concurrently deletes them, then verifies SQLite is empty."
+                   },
+                   {
+                       "command":  "cargo test -p waseemos-gateway concurrent_pairing_approvals_preserve_every_persisted_peer --locked",
+                       "exit_code":  0,
+                       "counts":  {
+                                      "passed":  1,
+                                      "failed":  0
+                                  },
+                       "result":  "Concurrent test approves 48 distinct pairing requests and verifies every peer after reopening persisted JSON."
+                   },
+                   {
+                       "command":  "cargo clippy -p waseemos-gateway --all-targets --all-features --locked -- -D warnings",
+                       "exit_code":  0,
+                       "result":  "Gateway library and all test targets passed strict all-feature Clippy after the new concurrency regressions; only the existing transitive proc-macro-error2 future-incompatibility notice was emitted."
+                   },
+                   {
+                       "command":  "cargo test -p waseemos-gateway --lib --locked",
+                       "exit_code":  0,
+                       "counts":  {
+                                      "passed":  45,
+                                      "failed":  0,
+                                      "ignored":  0
+                                  },
+                       "result":  "All gateway library unit tests passed, including the concurrent cron-store and pairing approval regressions."
+                   }
+               ],
+    "release_artifact":  {
+                             "path":  "target/release/waseemos.exe",
+                             "size_bytes":  67450368,
+                             "sha256":  "73C4CCBAD41232392EA254D59A60912F3D3602DE74D17F9C0B3E92DACD6F5347"
+                         },
+    "registry_pins_verified":  {
+                                   "rust_builder":  "rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c",
+                                   "distroless_runtime":  "gcr.io/distroless/cc-debian13:debug-nonroot@sha256:c366020d90478ea2a9deee4bc99aac7517a43728d717cf3b5e1c9b61a996b68f",
+                                   "ollama_compose":  "ollama/ollama:0.40.5@sha256:5d3a2f25f9825628daba94dc0b1d421c7d57d6c03ae5faa9ba050e058bab8241"
+                               },
+    "scope_proven":  [
+                         "The pinned local Rust toolchain built, tested, linted and produced the release CLI executable.",
+                         "The checked-in lockfile has no known vulnerability findings in the loaded RustSec advisory database after compatible patched upgrades.",
+                         "README live RPC methods, relative links, backlog counts, external Compose image digests and UI session-label tests are checked locally.",
+                         "New regression tests prove concurrent SQLite cron persistence and serialized concurrent pairing approvals retain all rows/grants.",
+                         "Docs checker now compares all documented AgentConfig defaults with Rust schema source and is wired into the three-OS CI matrix; CI itself has not run from this snapshot.",
+                         "Gateway library suite passes 45/45 tests; README browser lifecycle documentation now matches session reset/delete and gateway-shutdown cleanup behavior."
+                     ],
+    "scope_not_proven":  [
+                             "A second clean release build with an independent target directory was not run; the recorded release SHA-256 is not a reproducibility comparison.",
+                             "The final audit used --no-yanked --no-fetch because registry queries timed out; yanked status and a fresh advisory database fetch were not checked in this run.",
+                             "Docker image build, Compose smoke, Trivy/Gitleaks scans and Dockerized Ollama inference were not run because Docker is unavailable on this host.",
+                             "Live model/provider/channel credentials and the complete cross-platform external acceptance matrix were not exercised.",
+                             "No Docker/CI remote or configured live provider/channel credentials are available in this checkout; external acceptance gates remain open."
+                         ]
+}

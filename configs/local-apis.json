@@ -1,0 +1,51 @@
+{
+  "agent": {
+    "model": "ollama/qwen3:1.7b",
+    "max_tokens": 512
+  },
+  "gateway": {
+    "bind": "loopback",
+    "port": 18789
+  },
+  "providers": {
+    "ollama": {
+      "base_url": "http://127.0.0.1:11434",
+      "request_options": {
+        "think": false,
+        "options": {
+          "num_ctx": 2048,
+          "num_predict": 512
+        }
+      }
+    },
+    "local-openai": {
+      "api_format": "openai",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "auth_required": false,
+      "request_options": {
+        "reasoning_effort": "none",
+        "max_tokens": 512
+      }
+    },
+    "local-responses": {
+      "api_format": "openai-responses",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "auth_required": false,
+      "request_options": {
+        "think": false,
+        "max_output_tokens": 512
+      }
+    },
+    "local-anthropic": {
+      "api_format": "anthropic",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "auth_required": false,
+      "request_options": {
+        "thinking": {
+          "type": "disabled"
+        },
+        "max_tokens": 512
+      }
+    }
+  }
+}

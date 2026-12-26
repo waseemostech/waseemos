@@ -1,0 +1,128 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 5 offline proof: W-P1-22 (real process-tree termination on timeout/stop/drop for exec and process)",
+  "date_utc": "2026-12-25T02:32:11Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-agent/src/tools/process_tree.rs": "d621071c7ed574f5bd0d6d8052bb9a28d69f24baf0dd0cf985cd088f213312c8",
+      "crates/waseem-agent/src/tools/bash.rs": "b2979c82ae08cc3903a04a02c1fb8108ef29c6d5e9e0404254ba5d7cd9d517a9",
+      "crates/waseem-agent/src/tools/process.rs": "6977188ed32c13ebe8621a0bec58603671caa6f7efbb269a4131f028a7fcc652",
+      "crates/waseem-agent/src/tools/mod.rs": "07137870cad57f3e1ed6d4172c4feaeecea06c7fa093c314c14dcb57847a1d00",
+      "crates/waseem-agent/tests/process_tree.rs": "42de7f9c2869fca7ae6dd27d7882e3e2e464ced3704004e969eabe0241105d67",
+      "crates/waseem-agent/Cargo.toml": "d06ac352f4d5ab6fa12b8e3013bd90614b6938d1c1b9a83b948845b21546dcde"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 100165120,
+    "sha256": "bb36af305ca639a4ec0fdd56223d317b86237cb27d41ce13c7c021bf89cfbc57"
+  },
+  "platform_verification": {
+    "windows_local": "Real nested PowerShell process trees executed locally on win32: exec timeout, process stop with TCP listener port release, and RAII ProcessTool drop all killed descendant PIDs (3/3 tests passed).",
+    "unix": "Unix implementation (CommandExt::process_group(0) + libc::killpg in process_tree.rs, process_group(0) in bash.rs) compiled only on Linux/macOS CI matrix; cannot be compiled/executed on this Windows-only host (rustup target list --installed: x86_64-pc-windows-msvc). Unix runtime verification tracked in W-P2-06."
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 47,
+        "passed": 295,
+        "failed": 0,
+        "ignored": 6,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1f_test.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1f_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1f_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; exit 0"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 91,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "updated with observed counts after final docs run"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-agent --test process_tree",
+      "exit_code": 0,
+      "passed": 3,
+      "covers": "W-P1-22 real OS process trees: exec timeout kills grandchild PID; process stop kills listener grandchild PID and releases its TCP port; RAII ProcessTool drop kills running grandchild PID"
+    }
+  ],
+  "scope_proven": [
+    "New tools/process_tree.rs RAII ProcessTreeGuard attached immediately after spawn (fail-honestly if kernel tree cleanup cannot be guaranteed). Windows: Win32 Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE plus SendHandle newtype with documented SAFETY; closing job handle on timeout/stop/error/Drop kills shell and descendants. Unix: shell_command spawns sh with process_group(0) and guard sends SIGKILL via libc::killpg. Both exec and process start/stop/Drop share the guard; tool descriptions and README state exact behavior and daemonization limitations."
+  ],
+  "scope_not_proven": [
+    "Unix runtime process-tree kill (Linux/macOS CI matrix, tracked in W-P2-06); only Windows target is installed on this host",
+    "Live hosted AI inference, live messaging channels, Docker/Trivy/Gitleaks/cargo audit (docker CLI absent), CDP browser probes, and the 6 #[ignore] external tests"
+  ],
+  "live_external_checks": []
+}

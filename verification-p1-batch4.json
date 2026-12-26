@@ -1,0 +1,143 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "P1 batch 4 offline proof: W-P1-18 (HTTP auth-before-body, uniform errors, accurate doctor) and W-P1-19 (memory tool truth, dedup, provenance, read-after-write)",
+  "date_utc": "2026-12-25T02:07:29Z",
+  "working_directory": "D:/waseemos-rust-codex-docker-observability",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v22.23.4",
+    "cargo_config_jobs": 1
+  },
+  "source_identity": {
+    "git_present": false,
+    "commit_sha": null,
+    "note": ".git absent in this snapshot; files are bound by SHA-256 below and by deterministic source-tree hash recipe in WORK.md 1.7",
+    "key_files_sha256": {
+      "crates/waseem-memory/src/lib.rs": "707c8bbb6024f3d65d19b104b83cee0831ae3c5508601e7ec738b2cd91c69cb2",
+      "crates/waseem-agent/src/tools/memory.rs": "c9ed132cefa1a2ca519081278b273ea2fd4ddd453ecf0138a7bd28f31acf25ce",
+      "crates/waseem-gateway/src/http_handler.rs": "8d748976ec1bee74cf16ecbdecf81735cdf09400e163a977acee680aaeb6c5cd",
+      "crates/waseem-gateway/src/server.rs": "378a2255d21dc0b57b0a3526248ee0cc13679aab48fe2cd779222da79c58c3d6",
+      "crates/waseem-gateway/tests/http_chat_errors.rs": "a38968770f303e876700f88e18f0e39903716cd0505d33e369467104d95e34ea",
+      "crates/waseem-cli/src/main.rs": "dfeff57dff4d6d4e33beb5321c6ef6d19fe78c8c8e1b17f1c2f874bfb5a8eae3",
+      "crates/waseem-cli/tests/doctor.rs": "06f2845705f1aaabc7ff83cfff098efcccbbdbc4f0a05fa6d03c95bad2a1867a"
+    }
+  },
+  "binary": {
+    "path": "target/debug/waseemos.exe",
+    "bytes": 100211200,
+    "sha256": "7a295b35d75aca2fe4c427e8d2d2f0d505270dedd0f8f730787a540fcaf70b7d"
+  },
+  "gates": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output (empty diff)"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "counts": {
+        "suites": 46,
+        "passed": 292,
+        "failed": 0,
+        "ignored": 6,
+        "non_ok_suites": []
+      },
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1de_test.log (not committed); counts inline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "lint_warnings": 0,
+      "note": "Only Cargo future-incompat dependency notice for proc-macro-error2 v2.0.1",
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1de_clippy.log (not committed); zero lint diagnostics inline"
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local build log target/p1de_build.log (not committed); binary hash inline"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "exit_code": 0,
+      "observed": {
+        "crates_checked": 16,
+        "unused_dependency_findings": 0,
+        "workspace_dep_unused_by_crates": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/web_static_verify.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; exit 0"
+    },
+    {
+      "command": "python C:/Users/waseem/AppData/Local/Temp/local_binary_smoke.py",
+      "exit_code": 0,
+      "checks_passed": 33,
+      "checks_total": 33,
+      "script_ok": true,
+      "required_for_pass": true,
+      "evidence_log": "local helper script outside repo; summary inline"
+    },
+    {
+      "command": "sh -n scripts/container-secret.sh",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "evidence_log": "inline terminal output"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "counts": {
+        "links_checked": 90,
+        "items": 42,
+        "failures": 0
+      },
+      "required_for_pass": true,
+      "evidence_log": "updated with observed counts after final docs run"
+    }
+  ],
+  "targeted_regression_tests": [
+    {
+      "command": "cargo test -p waseem-gateway --test http_chat_errors",
+      "exit_code": 0,
+      "passed": 3,
+      "covers": "W-P1-18: unauthenticated malformed JSON / unknown field / >2 MiB body all 401 JSON before body read; authenticated malformed JSON and unknown field 400 JSON; authenticated >2 MiB 413 JSON; session_id >512 -> 400; Origin mismatch -> 401; closed provider -> 502 with session_id; signed 2.5 MiB webhook succeeds under its own 10 MiB limit"
+    },
+    {
+      "command": "cargo test -p waseem-cli --test doctor",
+      "exit_code": 0,
+      "passed": 5,
+      "covers": "W-P1-18: doctor exit 0 reports configured bind IP and Available on free loopback port; occupied port exits non-zero and reports In Use; invalid config fails non-zero; non-loopback without auth fails non-zero; invalid bind fails non-zero"
+    },
+    {
+      "command": "cargo test -p waseem-memory --lib",
+      "exit_code": 0,
+      "passed": 8,
+      "covers": "W-P1-19: 50 immediate read-after-write iterations with zero sleeps; exact-trimmed-body dedup; cross-session provenance; punctuation-heavy queries never error; 64 KiB entry limit and nothing indexed on rejection; writer lock busy error; legacy Tantivy 0.22 fixture reopen, read and in-place write"
+    },
+    {
+      "command": "cargo test -p waseem-agent --lib memory",
+      "exit_code": 0,
+      "passed": 2,
+      "covers": "W-P1-19: truthful tool description + action enum [search, recall, index] default search; tool index -> immediate search from a different session yields one deduplicated hit with timestamp/session provenance; unknown action error"
+    }
+  ],
+  "scope_proven": [
+    "W-P1-18: AuthedChatRequest extractor runs shutdown check + ConnectInfo + authenticate before reading/parsing body; uniform JSON errors (401 before body, 400 syntax/schema, 413 >2 MiB, 502 runner error, 503 shutdown/overload); core 2 MiB DefaultBodyLimit scoped to core sub-router and merged before webhooks (10 MiB limit preserved); doctor resolves configured bind, checks auth config and non-loopback auth requirement, probes configured IP/port and exits non-zero on any failure",
+    "W-P1-19: truthful memory tool description and action enum, plain-keyword query sanitization (conjunction BM25), search-time dedup with provenance formatted '[<RFC3339 timestamp> | session: <key>] <body>', 64 KiB entry cap, manual reader reload with explicit reload after commit and before search (deterministic read-your-writes), explicit writer-lock error, unchanged Tantivy schema with legacy 0.22 fixture read/write compatibility"
+  ],
+  "scope_not_proven": [
+    "Live hosted AI inference, live messaging channels, Docker/Trivy/Gitleaks/cargo audit (docker CLI absent), CDP browser probes, and the 6 #[ignore] external tests"
+  ],
+  "live_external_checks": []
+}
