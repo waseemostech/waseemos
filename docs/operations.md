@@ -1,6 +1,6 @@
 # Containers, data lifecycle and diagnostics
 
-The Docker image (`Dockerfile`) builds with Rust `1.99.1` and runs the gateway as UID/GID `65532:65532` in Google's Distroless `cc-debian13:debug-nonroot` runtime. Both multi-platform image manifests are pinned by SHA-256 digest in the Dockerfile, and `rust-toolchain.toml`, Docker and CI use the same exact Rust version. The runtime carries the BusyBox shell at `/busybox/sh` so Linux `exec` (`sh -c`) and background `process` tools work; it has no package manager or general Debian userland.
+The Docker image (`Dockerfile`) builds a static `x86_64-unknown-linux-musl` executable with Rust `1.99.1` and runs the gateway as UID/GID `65532:65532` in Google's Distroless `static-debian13:debug-nonroot` runtime. Both multi-platform image manifests are pinned by SHA-256 digest in the Dockerfile, and `rust-toolchain.toml`, Docker and CI use the same exact Rust version. The runtime carries the BusyBox shell at `/busybox/sh` so Linux `exec` (`sh -c`) and background `process` tools work; it has no package manager or general Debian userland.
 
 `waseemos-types` embeds `SOURCE_DATE_EPOCH` as build metadata when supplied; source builds without it use `0` instead of wall-clock time. Release builds should set it from the source commit timestamp and set `GIT_COMMIT` to the reviewed source revision. Builds from source archives without Git metadata remain deterministic when the same toolchain, dependency lockfile and environment are used.
 

@@ -234,7 +234,11 @@ def check_backlog(root: Path) -> tuple[list[str], int]:
     dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
     version = re.search(r'^channel\s*=\s*"(\d+\.\d+\.\d+)"', toolchain, re.M)
     rust_image = re.search(r"^FROM rust:(\d+\.\d+\.\d+)-bookworm@sha256:[0-9a-f]{64}", dockerfile, re.M)
-    runtime_image = re.search(r"^FROM gcr\.io/distroless/cc-debian13:debug-nonroot@sha256:[0-9a-f]{64}", dockerfile, re.M)
+    runtime_image = re.search(
+        r"^FROM gcr\.io/distroless/(?:cc|static)-debian13:debug-nonroot@sha256:[0-9a-f]{64}",
+        dockerfile,
+        re.M,
+    )
     if not version or not rust_image or version.group(1) != rust_image.group(1):
         errors.append("Dockerfile and rust-toolchain.toml must use the same exact Rust version and a pinned digest")
     if not runtime_image:

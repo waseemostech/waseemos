@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1
 FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS build
 ENV RUSTUP_TOOLCHAIN=1.99.1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends musl-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-unknown-linux-musl
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
+    CC_x86_64_unknown_linux_musl=musl-gcc
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 WORKDIR /build
@@ -10,8 +16,8 @@ COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo build --release --locked --package waseemos-cli --bin waseemos \
-    && cp /build/target/release/waseemos /usr/local/bin/waseemos
+    cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos \
+    && cp /build/target/x86_64-unknown-linux-musl/release/waseemos /usr/local/bin/waseemos
 
 COPY configs/container.json configs/container.json
 
@@ -21,7 +27,7 @@ RUN install -D -m 0755 /usr/local/bin/waseemos /runtime/usr/local/bin/waseemos \
     && install -d -m 0750 /runtime/workspace \
     && chown -R 65532:65532 /runtime/home/waseem /runtime/workspace
 
-FROM gcr.io/distroless/cc-debian13:debug-nonroot@sha256:c366020d90478ea2a9deee4bc99aac7517a43728d717cf3b5e1c9b61a996b68f AS runtime
+FROM gcr.io/distroless/static-debian13:debug-nonroot@sha256:3e7f48d714a3298b4df1a69fbc8809dd6fadd16c306838862fffc2895b168158 AS runtime
 COPY --from=build --chown=65532:65532 /runtime/usr/local/bin/waseemos /usr/local/bin/waseemos
 COPY --from=build --chown=65532:65532 /runtime/home/waseem /home/waseem
 COPY --from=build --chown=65532:65532 /runtime/workspace /workspace
