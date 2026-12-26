@@ -27,8 +27,10 @@ my-pack/
 | `enabled` | bool | `true` | whether the pack contributes skills |
 
 `SKILL.md` uses the shared parser (`waseemos-skills`): YAML frontmatter with
-non-empty `name` and `description`, ≤1 MiB, symlinks skipped, duplicate names
-inside one pack rejected.
+non-empty `name` and `description`, at most 64 KiB per raw file (60 KiB body),
+symlinks skipped, duplicate names inside one pack rejected. All loaded skill
+bodies together have a strict 64 KiB prompt budget; over-budget packs fail
+explicitly instead of being silently truncated.
 
 ## Storage and lifecycle
 

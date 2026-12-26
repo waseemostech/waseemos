@@ -7,10 +7,11 @@ use std::{
 };
 use waseemos_types::WaseemError;
 
-/// Maximum raw `SKILL.md` file size allowed (32 KiB).
-pub const MAX_SKILL_FILE_BYTES: usize = 32 * 1024;
-/// Maximum markdown body size after stripping YAML frontmatter (24 KiB).
-pub const MAX_SKILL_BODY_BYTES: usize = 24 * 1024;
+/// Maximum raw `SKILL.md` file size allowed (64 KiB).
+pub const MAX_SKILL_FILE_BYTES: usize = 64 * 1024;
+/// Maximum markdown body size after stripping YAML frontmatter (60 KiB).
+/// The remaining room keeps YAML metadata inside the 64 KiB raw-file limit.
+pub const MAX_SKILL_BODY_BYTES: usize = 60 * 1024;
 /// Maximum total size of the combined workspace + plugin skills prompt (64 KiB).
 pub const MAX_SKILLS_PROMPT_BYTES: usize = 64 * 1024;
 
