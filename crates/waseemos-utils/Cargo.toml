@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Common utilities: secret scrubbing, retry, backoff, dedup, formatting and JSON helpers for WaseemOS"
 
 [dependencies]

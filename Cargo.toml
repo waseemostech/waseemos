@@ -24,7 +24,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Muhammad Waseem Akram (Waseem Jutt) <03164290739>"]
 license = "MIT"
-repository = "https://github.com/waseemjutt814/waseembot-rust"
+repository = "https://github.com/waseemostech/waseemos"
 description = "WaseemOS — Personal AI Assistant (Rust)"
 
 [workspace.dependencies]

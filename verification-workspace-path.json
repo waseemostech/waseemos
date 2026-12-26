@@ -1,0 +1,40 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Renamed workspace path and repository metadata",
+  "date_utc": "2026-12-26T23:58:00Z",
+  "reconstructed": false,
+  "source_identity": {
+    "commit_sha": "c0fd406",
+    "identity_basis": "workspace state before this path update commit"
+  },
+  "toolchain": {
+    "platform": "Windows",
+    "root": "D:/waseemostech.main"
+  },
+  "checks": [
+    {
+      "command": "Get-Location; git rev-parse --show-toplevel",
+      "exit_code": 0,
+      "result": "PowerShell location and Git root both resolve to D:/waseemostech.main."
+    },
+    {
+      "command": "Inspect IDE hub --add-dir process argument",
+      "exit_code": 0,
+      "result": "Active agy.exe IDE hub uses --add-dir=d:\\waseemostech.main."
+    },
+    {
+      "command": "cargo metadata --no-deps --format-version 1 --locked",
+      "exit_code": 0,
+      "result": "All 16 workspace packages resolve repository metadata to https://github.com/waseemostech/waseemos."
+    }
+  ],
+  "scope_proven": [
+    "Workspace folder exists at D:/waseemostech.main.",
+    "Active IDE hub and Git worktree resolve to the renamed folder.",
+    "All 16 Cargo package manifests inherit the new repository URL from the workspace."
+  ],
+  "scope_not_proven": [
+    "The GitHub repository is currently deleted/not found; publishing this commit requires the new public repository to exist and the authenticated GitHub account to have write access.",
+    "Historical verification artifacts retain their original observed working directories intentionally."
+  ]
+}
