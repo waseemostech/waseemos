@@ -206,6 +206,11 @@ async fn send_agent(socket: &mut Socket, session: &str, id: &str) -> Value {
     wait_reply(socket, id).await
 }
 
+async fn control_rpc(socket: &mut Socket, id: &str, method: &str, params: Value) -> Value {
+    send_raw(socket, json!({"id":id,"method":method,"params":params})).await;
+    wait_reply(socket, id).await
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn global_limit_caps_concurrent_runs_and_rejects_overflow_with_busy() {
     let mut gateway = TestGateway::start(2, 2).await;
@@ -283,6 +288,101 @@ async fn global_limit_caps_concurrent_runs_and_rejects_overflow_with_busy() {
     assert_eq!(frame["ok"], true, "post-saturation run failed: {frame}");
     assert_eq!(frame["result"]["session_id"], "conc-after");
     assert_eq!(gateway.state.available_run_slots(), 2);
+    gateway.shutdown().await;
+}
+
+/// Sustained independent sockets exercise read-only controls alongside
+/// serialized SQLite-backed cron create/update/delete operations. Every RPC
+/// and the whole workload has a hard timeout so a lock regression cannot hang
+/// the normal workspace suite (`W-P2-05`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sustained_control_rpc_and_cron_mutation_stress_is_bounded() {
+    let gateway = TestGateway::start(4, 0).await;
+    let url = gateway.url();
+    let workers = 8usize;
+    let rounds = 10usize;
+    let started = std::time::Instant::now();
+    let work = async {
+        let mut tasks = JoinSet::new();
+        for worker in 0..workers {
+            let url = url.clone();
+            tasks.spawn(async move {
+                let mut socket = connect_socket(&url).await;
+                for round in 0..rounds {
+                    let prefix = format!("stress-{worker}-{round}");
+                    for (suffix, method) in [
+                        ("status", "gateway.status"),
+                        ("config", "config.get"),
+                        ("providers", "providers.list"),
+                        ("sessions", "sessions.list"),
+                        ("cron-list", "cron.list"),
+                    ] {
+                        let reply = control_rpc(
+                            &mut socket,
+                            &format!("{prefix}-{suffix}"),
+                            method,
+                            json!({}),
+                        )
+                        .await;
+                        assert_eq!(reply["ok"], true, "{method} failed: {reply}");
+                    }
+
+                    let created = control_rpc(
+                        &mut socket,
+                        &format!("{prefix}-create"),
+                        "cron.create",
+                        json!({
+                            "name": format!("{prefix}-job"),
+                            "schedule": "0 0 1 1 *",
+                            "prompt": "stress fixture; never execute",
+                            "model": "openai/concurrency-fixture"
+                        }),
+                    )
+                    .await;
+                    assert_eq!(created["ok"], true, "cron.create failed: {created}");
+                    let job_id = created["result"]["id"]
+                        .as_str()
+                        .expect("cron.create did not return an ID")
+                        .to_owned();
+                    let updated = control_rpc(
+                        &mut socket,
+                        &format!("{prefix}-update"),
+                        "cron.update",
+                        json!({"job_id": job_id, "name": format!("{prefix}-renamed")}),
+                    )
+                    .await;
+                    assert_eq!(updated["ok"], true, "cron.update failed: {updated}");
+                    let deleted = control_rpc(
+                        &mut socket,
+                        &format!("{prefix}-delete"),
+                        "cron.delete",
+                        json!({"job_id": job_id}),
+                    )
+                    .await;
+                    assert_eq!(deleted["ok"], true, "cron.delete failed: {deleted}");
+                }
+                worker
+            });
+        }
+        let mut completed = Vec::with_capacity(workers);
+        while let Some(result) = tasks.join_next().await {
+            completed.push(result.expect("control stress worker panicked"));
+        }
+        assert_eq!(completed.len(), workers);
+        completed
+    };
+    let completed = tokio::time::timeout(Duration::from_secs(45), work)
+        .await
+        .expect("control RPC stress exceeded 45 seconds");
+    let elapsed_ms = started.elapsed().as_millis();
+    println!(
+        "bounded control stress passed: workers={workers}, rounds_per_worker={rounds}, \
+         control_reads={}, cron_crud={}, total_rpcs={}, elapsed_ms={elapsed_ms}",
+        workers * rounds * 5,
+        workers * rounds * 3,
+        workers * rounds * 8,
+    );
+    assert_eq!(completed.len(), workers);
     gateway.shutdown().await;
 }
 

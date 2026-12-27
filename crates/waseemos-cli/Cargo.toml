@@ -17,7 +17,7 @@ waseemos-config = { workspace = true }
 waseemos-logging = { workspace = true }
 waseemos-providers = { workspace = true }
 waseemos-agent = { workspace = true }
-waseemos-gateway = { workspace = true }
+waseemos-gateway = { workspace = true, features = ["native-channels"] }
 waseemos-tui = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

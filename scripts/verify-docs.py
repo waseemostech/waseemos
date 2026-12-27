@@ -158,6 +158,74 @@ def check_agent_defaults(root: Path) -> list[str]:
     return errors
 
 
+def check_web_asset_allowlist(root: Path) -> list[str]:
+    """Keep the embedded asset count in public docs aligned with source."""
+    source = (root / "crates/waseemos-web/src/assets.rs").read_text(encoding="utf-8")
+    entries = re.findall(r'^\s*"([^"\n]+)"\s*=>\s*\(', source, re.M)
+    errors: list[str] = []
+    if not entries:
+        return ["assets.rs: fixed asset allowlist entries were not found"]
+    if len(entries) != len(set(entries)):
+        errors.append("assets.rs: fixed asset allowlist contains duplicate paths")
+    docs = {
+        "README.md fixed file allowlist": re.search(
+            r"fixed \*\*(\d+)-file\*\* allowlist", (root / "README.md").read_text(encoding="utf-8")
+        ),
+        "README.md route asset allowlist": re.search(
+            r"(\d+)-asset allowlist", (root / "README.md").read_text(encoding="utf-8")
+        ),
+        "ARCHITECTURE.md asset allowlist": re.search(
+            r"(\d+)-entry allowlist", (root / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        ),
+    }
+    for label, match in docs.items():
+        if not match:
+            errors.append(f"{label}: documented count not found")
+        elif int(match.group(1)) != len(entries):
+            errors.append(f"{label}: says {match.group(1)}, source has {len(entries)}")
+    return errors
+
+
+def check_channel_metadata(root: Path) -> list[str]:
+    """Check documented channel wire names and adapter set against Rust."""
+    source = (root / "crates/waseemos-types/src/channel.rs").read_text(encoding="utf-8")
+    match = re.search(r"pub fn as_str\(&self\).*?match self \{(.*?)\n\s*\}", source, re.S)
+    if not match:
+        return ["channel.rs: ChannelKind::as_str mapping not found"]
+    names = dict(re.findall(r'Self::(\w+)\s*=>\s*"([^"]+)"', match.group(1)))
+    adapter_match = re.search(
+        r"pub const ADAPTER_CHANNELS:\s*\[ChannelKind;\s*\d+\]\s*=\s*&?\[(.*?)\];",
+        source,
+        re.S,
+    )
+    if not adapter_match:
+        return ["channel.rs: ADAPTER_CHANNELS set not found"]
+    adapters = [names[variant] for variant in re.findall(r"Self::(\w+)", adapter_match.group(1)) if variant in names]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    errors: list[str] = []
+    for name in names.values():
+        if f'`"{name}"`' not in readme:
+            errors.append(f"README.md: ChannelKind wire name is undocumented: {name}")
+    row = re.search(
+        r"^\| \*\*\d+ adapters wired into gateway\*\*[^\n]*\| ([^.]*)\.",
+        readme,
+        re.M,
+    )
+    if not row:
+        errors.append("README.md: wired channel adapter list not found")
+    else:
+        documented_adapters = re.findall(r"`([^`]+)`", row.group(1))
+        if len(documented_adapters) != len(set(documented_adapters)):
+            errors.append("README.md: wired channel adapter list contains duplicates")
+        if set(documented_adapters) != set(adapters):
+            errors.append(
+                "README.md: wired channel adapter drift; "
+                f"missing={sorted(set(adapters) - set(documented_adapters))}, "
+                f"stale={sorted(set(documented_adapters) - set(adapters))}"
+            )
+    return errors
+
+
 def check_verification_layout(root: Path) -> tuple[list[str], int]:
     """Keep evidence and provenance JSON organized and parseable."""
     errors: list[str] = []
@@ -255,6 +323,8 @@ def verify(root: Path) -> tuple[list[str], dict[str, int]]:
     errors.extend(backlog_errors)
     errors.extend(check_compose_image_pins(root))
     errors.extend(check_agent_defaults(root))
+    errors.extend(check_web_asset_allowlist(root))
+    errors.extend(check_channel_metadata(root))
     verification_errors, evidence_files = check_verification_layout(root)
     errors.extend(verification_errors)
     errors.extend(check_verification_references(root))

@@ -63,3 +63,22 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo install cargo-audit --locked
       - run: cargo audit
+  reproducibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the release binary in independent target directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          first="$RUNNER_TEMP/waseemos-release-a"
+          second="$RUNNER_TEMP/waseemos-release-b"
+          SOURCE_DATE_EPOCH=0 CARGO_TARGET_DIR="$first" cargo build --locked --release --package waseemos-cli --bin waseemos
+          SOURCE_DATE_EPOCH=0 CARGO_TARGET_DIR="$second" cargo build --locked --release --package waseemos-cli --bin waseemos
+          binary_a="$first/release/waseemos"
+          binary_b="$second/release/waseemos"
+          hash_a="$(sha256sum "$binary_a" | cut -d' ' -f1)"
+          hash_b="$(sha256sum "$binary_b" | cut -d' ' -f1)"
+          printf 'release_a_sha256=%s\nrelease_b_sha256=%s\n' "$hash_a" "$hash_b"
+          test "$hash_a" = "$hash_b"

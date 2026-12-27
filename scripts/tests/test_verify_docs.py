@@ -114,6 +114,58 @@ class VerifyDocsTests(unittest.TestCase):
             readme.write_text(readme.read_text(encoding="utf-8").replace("max_rounds: 64", "max_rounds: 32"), encoding="utf-8")
             self.assertTrue(any("max_rounds" in error for error in verify_docs.check_agent_defaults(root)))
 
+    def test_web_asset_count_must_match_allowlist_and_documentation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "crates/waseemos-web/src"
+            source.mkdir(parents=True)
+            (source / "assets.rs").write_text(
+                '"index.html" => ("text/html", bytes),\n'
+                '"app.js" => ("application/javascript", bytes),\n',
+                encoding="utf-8",
+            )
+            (root / "README.md").write_text(
+                "serves a fixed **3-file** allowlist and the 3-asset allowlist\n",
+                encoding="utf-8",
+            )
+            (root / "ARCHITECTURE.md").write_text("3-entry allowlist\n", encoding="utf-8")
+
+            errors = verify_docs.check_web_asset_allowlist(root)
+            self.assertEqual(len(errors), 3)
+            self.assertTrue(all("source has 2" in error for error in errors))
+            (root / "README.md").write_text(
+                "serves a fixed **2-file** allowlist and the 2-asset allowlist\n",
+                encoding="utf-8",
+            )
+            (root / "ARCHITECTURE.md").write_text("2-entry allowlist\n", encoding="utf-8")
+            self.assertEqual(verify_docs.check_web_asset_allowlist(root), [])
+
+    def test_channel_wire_names_and_adapter_docs_match_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "crates/waseemos-types/src"
+            source.mkdir(parents=True)
+            (source / "channel.rs").write_text(
+                'pub fn as_str(&self) -> &\'static str { match self {\n'
+                'Self::Telegram => "telegram", Self::Slack => "slack",\n} }\n'
+                'pub const ADAPTER_CHANNELS: [ChannelKind; 1] = [Self::Telegram];\n',
+                encoding="utf-8",
+            )
+            readme = root / "README.md"
+            readme.write_text(
+                'ChannelKind has `"telegram"`, `"slack"`.\n'
+                '| **1 adapters wired into gateway** | `telegram`. Started when enabled |\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(verify_docs.check_channel_metadata(root), [])
+            readme.write_text(
+                'ChannelKind has `"telegram"`, `"slack"`.\n'
+                '| **1 adapters wired into gateway** | `slack`. Started when enabled |\n',
+                encoding="utf-8",
+            )
+            errors = verify_docs.check_channel_metadata(root)
+            self.assertTrue(any("adapter drift" in error for error in errors))
+
     def test_verification_json_must_live_in_folder_and_parse(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

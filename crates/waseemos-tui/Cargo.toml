@@ -10,7 +10,7 @@ description = "WaseemOS Terminal UI (ratatui)"
 [dependencies]
 waseemos-types = { workspace = true }
 waseemos-config = { workspace = true }
-waseemos-gateway = { workspace = true }
+waseemos-gateway = { workspace = true, features = ["native-channels"] }
 ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
 crossterm = { workspace = true }
 serde_json = { workspace = true }

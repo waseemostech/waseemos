@@ -9,6 +9,7 @@ members = [
     "crates/waseemos-providers",
     "crates/waseemos-agent",
     "crates/waseemos-gateway",
+    "crates/waseemos-ui-acceptance",
     "crates/waseemos-channels",
     "crates/waseemos-cli",
     "crates/waseemos-tui",
@@ -111,8 +112,8 @@ waseemos-utils = { path = "crates/waseemos-utils" }
 waseemos-infra = { path = "crates/waseemos-infra" }
 waseemos-providers = { path = "crates/waseemos-providers" }
 waseemos-agent = { path = "crates/waseemos-agent" }
-waseemos-gateway = { path = "crates/waseemos-gateway" }
-waseemos-channels = { path = "crates/waseemos-channels" }
+waseemos-gateway = { path = "crates/waseemos-gateway", default-features = false }
+waseemos-channels = { path = "crates/waseemos-channels", default-features = false }
 waseemos-cli = { path = "crates/waseemos-cli" }
 waseemos-tui = { path = "crates/waseemos-tui" }
 waseemos-browser = { path = "crates/waseemos-browser" }

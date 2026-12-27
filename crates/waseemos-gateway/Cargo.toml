@@ -39,7 +39,11 @@ image.workspace = true
 
 [features]
 default = ["native-channels"]
-native-channels = []
+native-channels = [
+    "waseemos-channels/discord",
+    "waseemos-channels/telegram",
+    "waseemos-channels/whatsapp",
+]
 
 [dev-dependencies]
 tracing-subscriber = { workspace = true }

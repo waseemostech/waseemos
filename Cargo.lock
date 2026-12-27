@@ -6402,6 +6402,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "waseemos-ui-acceptance"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chromiumoxide",
+ "futures-util",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "waseemos-browser",
+ "waseemos-config",
+ "waseemos-gateway",
+ "waseemos-types",
+]
+
+[[package]]
 name = "waseemos-utils"
 version = "0.1.0"
 dependencies = [

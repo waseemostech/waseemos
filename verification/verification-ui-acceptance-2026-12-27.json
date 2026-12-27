@@ -1,0 +1,123 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Isolated real-browser Web UI acceptance and native channel feature wiring",
+  "date_utc": "2026-12-27",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v24.21.0",
+    "python": "Python 3.14.7",
+    "browser": "Microsoft Edge 159.0.4402.78"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": "cd9a419569551735564fa8a7655adec9f92d5e50",
+    "dirty": true,
+    "identity_basis": "working tree based on commit_sha; this verification JSON was written after the checks"
+  },
+  "checks": [
+    {
+      "command": "cargo test -p waseemos-ui-acceptance --features browser-acceptance --test ui_acceptance --locked -- --ignored --nocapture",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 777.115,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "environment": {
+        "WASEEMOS_BROWSER_PATH": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        "CARGO_TARGET_DIR": "$env:TEMP/waseemos-ui-acceptance-target"
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1,
+        "non_ok_suites": []
+      },
+      "result": {
+        "browser_executable": "Microsoft Edge 159.0.4402.78",
+        "gateway": "isolated local GatewayService on an ephemeral loopback port",
+        "provider": "local OpenAI-compatible SSE fixture on an ephemeral loopback port",
+        "settings_persisted_through_full_page_reload": true,
+        "provider_test_response": "15",
+        "chat_response_persisted": true,
+        "sessions_reset_cleared_persisted_history": true,
+        "sessions_delete_removed_stored_session": true,
+        "test_runtime_secs": 6.44
+      }
+    },
+    {
+      "command": "cargo check -p waseemos-cli -p waseemos-tui --locked",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 847.137,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "environment": {
+        "CARGO_TARGET_DIR": "$env:TEMP/waseemos-ui-acceptance-target"
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "native_channel_features": ["discord", "telegram", "whatsapp"],
+        "waseemos-cli_checked": true,
+        "waseemos-tui_checked": true,
+        "warning": "proc-macro-error2 v2.0.1 future-incompatibility notice"
+      }
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 37.873,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "environment": {
+        "CARGO_TARGET_DIR": "$env:TEMP/waseemos-ui-acceptance-target"
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "all_workspace_targets_checked": true,
+        "all_features_checked": true,
+        "denied_warnings": true,
+        "lint_errors": 0,
+        "warning": "proc-macro-error2 v2.0.1 future-incompatibility notice"
+      }
+    }
+  ],
+  "scope_proven": [
+    "A real Edge browser reached the embedded UI served by an isolated gateway and verified persisted settings after reload.",
+    "The UI provider-test control reached a local SSE model fixture and rendered its real response.",
+    "Chat persistence, session reset, and session deletion were checked against gateway-backed stored state.",
+    "CLI and TUI production dependency graphs compile with native Discord, Telegram, and WhatsApp adapters enabled.",
+    "Strict Clippy passed for every workspace target and all features with warnings denied."
+  ],
+  "scope_not_proven": [
+    "No hosted provider credentials or live external model inference were used.",
+    "No live social or messaging platform account was used.",
+    "Docker image build, container smoke, Trivy, and Gitleaks execution are not covered by this local browser check."
+  ],
+  "live_external_checks": []
+}

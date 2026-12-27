@@ -1,0 +1,142 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Documentation, tool registry, Web UI wiring, and link consistency checks",
+  "date_utc": "2026-12-27",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v24.21.0",
+    "python": "Python 3.14.7"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": "cd9a419569551735564fa8a7655adec9f92d5e50",
+    "dirty": true,
+    "identity_basis": "working tree based on commit_sha; this verification JSON was written after the checks"
+  },
+  "checks": [
+    {
+      "command": "python scripts/verify-docs.py",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 0.701,
+      "toolchain": {
+        "python": "Python 3.14.7"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "markdown_files_checked": 7,
+        "relative_links_resolved": 89,
+        "live_websocket_methods": 47,
+        "open_backlog_items": 3,
+        "organized_verification_json_files": 28
+      }
+    },
+    {
+      "command": "python -m unittest scripts.tests.test_verify_docs",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 0.858,
+      "toolchain": {
+        "python": "Python 3.14.7"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1,
+        "non_ok_suites": []
+      }
+    },
+    {
+      "command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 1.024,
+      "toolchain": {
+        "node": "v24.21.0"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 0,
+        "non_ok_suites": []
+      }
+    },
+    {
+      "command": "cargo test -p waseemos-agent --test docs_sync --locked -- --nocapture",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 111.554,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "environment": {
+        "CARGO_TARGET_DIR": "$env:TEMP/waseemos-ui-acceptance-target"
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1,
+        "non_ok_suites": []
+      },
+      "result": {
+        "readme_registered_tool_names_match_actual_tool_registry": true,
+        "platform_specific_desktop_tool_handling": "Windows registry included desktop; other platforms exclude it"
+      }
+    },
+    {
+      "command": "cargo fmt --all -- --check; git diff --check",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 2.938,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true
+    }
+  ],
+  "scope_proven": [
+    "The source-derived Web UI asset allowlist and channel wire names are checked against repository documentation.",
+    "Relative Markdown links and evidence references resolve, verification JSON is parseable and stored under verification/.",
+    "Python regression tests, Web UI/RPC Node checks, Rust tool registry comparison, and formatting checks passed."
+  ],
+  "scope_not_proven": [
+    "This local run does not imply that a remote GitHub Actions matrix has already executed for the pending commit.",
+    "A full workspace test execution after the latest feature split was not completed on this D: build volume; relevant gateway tests, the docs registry test, and strict all-feature Clippy were run separately."
+  ],
+  "live_external_checks": []
+}

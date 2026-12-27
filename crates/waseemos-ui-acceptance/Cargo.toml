@@ -1,0 +1,40 @@
+[package]
+name = "waseemos-ui-acceptance"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Opt-in real-browser acceptance checks for the WaseemOS Web UI"
+
+[features]
+default = []
+browser-acceptance = [
+    "dep:axum",
+    "dep:chromiumoxide",
+    "dep:futures-util",
+    "dep:serde_json",
+    "dep:tempfile",
+    "dep:tokio",
+    "dep:waseemos-browser",
+    "dep:waseemos-config",
+    "dep:waseemos-gateway",
+    "dep:waseemos-types",
+]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+chromiumoxide = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+waseemos-browser = { workspace = true, optional = true }
+waseemos-config = { workspace = true, optional = true }
+waseemos-gateway = { workspace = true, optional = true }
+waseemos-types = { workspace = true, optional = true }
+
+[[test]]
+name = "ui_acceptance"
+path = "tests/ui_acceptance.rs"
+required-features = ["browser-acceptance"]

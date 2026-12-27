@@ -7,6 +7,9 @@ This directory holds the repository?s committed JSON evidence. Historical record
 - [Root and configuration audit (2026-12-27)](root-config-audit-2026-12-27.md)
 - [TUI, CLI and Web UI control trace (2026-12-27)](ui-control-trace-2026-12-27.md)
 - [TUI, CLI and Web UI control verification evidence](verification-ui-controls-2026-12-27.json)
+- [Real-browser Web UI acceptance and native feature verification](verification-ui-acceptance-2026-12-27.json)
+- [Gateway concurrency and shutdown stress verification](verification-gateway-stress-2026-12-27.json)
+- [Documentation and source consistency verification](verification-docs-sync-2026-12-27.json)
 
 ## Workspace and release
 

@@ -385,13 +385,11 @@ impl SkillRuntime {
 
     fn prompt_bytes(&self, names: &[String]) -> Result<usize, WaseemError> {
         let mut bytes = 0usize;
-        let mut count = 0usize;
-        for skill in self.skills_for_names(names) {
+        for (index, skill) in self.skills_for_names(names).into_iter().enumerate() {
             let section = build_skills_prompt(std::slice::from_ref(&skill))?.unwrap_or_default();
             bytes = bytes
                 .saturating_add(section.len())
-                .saturating_add(if count == 0 { 0 } else { 2 });
-            count += 1;
+                .saturating_add(if index == 0 { 0 } else { 2 });
         }
         Ok(bytes)
     }

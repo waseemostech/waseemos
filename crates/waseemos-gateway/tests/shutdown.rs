@@ -101,23 +101,31 @@ async fn shutdown_cancels_http_inference_and_closes_idle_and_active_websockets()
             .unwrap(),
         Some(Ok(Message::Close(_))) | None
     ));
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while let Some(frame) = active.next().await {
-            match frame.unwrap() {
-                Message::Text(text) => {
+    let non_success_response = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match active.next().await {
+                Some(Ok(Message::Text(text))) => {
                     let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
-                    assert_eq!(
-                        frame["ok"], false,
-                        "cancelled inference must not report success"
-                    );
+                    // Agent lifecycle/delta events share the socket with RPC
+                    // replies and do not carry `id` or `ok`. Only judge the
+                    // correlated response for the in-flight request.
+                    if frame.get("id") == Some(&json!("running")) && frame.get("method").is_none() {
+                        assert_eq!(
+                            frame["ok"], false,
+                            "cancelled inference must not report success"
+                        );
+                        return true;
+                    }
                 }
-                Message::Close(_) => break,
+                Some(Ok(Message::Close(_))) | None => return true,
+                Some(Err(error)) => panic!("active WebSocket failed during shutdown: {error}"),
                 _ => {}
             }
         }
     })
     .await
-    .unwrap();
+    .expect("active WebSocket did not receive a shutdown response or close");
+    assert!(non_success_response);
     // W-P0-02 durability contract: cancelling runs on gateway shutdown must
     // persist the user message in a finalized, non-processing interrupted
     // session rather than leaving `is_processing` stuck or losing the turn.

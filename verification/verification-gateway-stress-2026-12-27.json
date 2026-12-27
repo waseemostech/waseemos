@@ -1,0 +1,69 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Gateway concurrency, control RPC stress, and shutdown verification",
+  "date_utc": "2026-12-27",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v24.21.0",
+    "python": "Python 3.14.7"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": "cd9a419569551735564fa8a7655adec9f92d5e50",
+    "dirty": true,
+    "identity_basis": "working tree based on commit_sha; this verification JSON was written after the checks"
+  },
+  "checks": [
+    {
+      "command": "cargo test -p waseemos-gateway --no-default-features --test concurrency --test shutdown --locked -- --nocapture",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-27",
+      "duration_secs": 362.39,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "cd9a419569551735564fa8a7655adec9f92d5e50",
+        "dirty": true
+      },
+      "environment": {
+        "CARGO_TARGET_DIR": "$env:TEMP/waseemos-ui-acceptance-target"
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 2,
+        "non_ok_suites": []
+      },
+      "result": {
+        "concurrency_tests_passed": 3,
+        "shutdown_tests_passed": 1,
+        "stress_clients": 8,
+        "rounds_per_client": 10,
+        "control_reads": 400,
+        "cron_crud_operations": 240,
+        "total_rpc_calls": 640,
+        "stress_elapsed_ms": 9010,
+        "stress_timeout_secs": 45
+      }
+    }
+  ],
+  "scope_proven": [
+    "Concurrent runs remain capped and overflow reports busy.",
+    "A client disconnect releases its run permit.",
+    "Eight real WebSocket clients completed 640 bounded control and cron operations without a failed RPC.",
+    "Gateway shutdown cancelled active HTTP inference and closed idle and active WebSockets."
+  ],
+  "scope_not_proven": [
+    "This stress command used the gateway's no-default-features build; production native-channel feature compilation is recorded separately in verification-ui-acceptance-2026-12-27.json.",
+    "This test does not prove provider throughput or live remote channel behavior.",
+    "The aggregate workspace test command did not complete on the nearly full D: build volume; focused modified-surface tests and full all-feature Clippy completed on the separate C: temporary target."
+  ],
+  "live_external_checks": []
+}
