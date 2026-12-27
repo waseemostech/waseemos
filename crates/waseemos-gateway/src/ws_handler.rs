@@ -529,12 +529,11 @@ pub async fn dispatch(
             if state.is_running(session).await {
                 return Err(WaseemError::SessionWriteConflict(session.into()));
             }
-            let entry = state.sessions.get(session).await;
-            let owner = entry.lock().await.key.canonical();
-            drop(entry);
-            let deleted = state.sessions.delete(session).await?;
-            state.tools().close_session_resources(&owner).await;
-            Ok(json!({"deleted": deleted}))
+            let owner = state.sessions.delete(session).await?;
+            if let Some(owner) = owner.as_deref() {
+                state.tools().close_session_resources(owner).await;
+            }
+            Ok(json!({"deleted": owner.is_some()}))
         }
         Method::SessionsPatch => {
             if state.is_running(session).await {

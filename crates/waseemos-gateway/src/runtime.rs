@@ -1043,21 +1043,23 @@ impl SessionStore {
         }
         Ok(())
     }
-    pub async fn delete(&self, id: &str) -> Result<bool, WaseemError> {
+    pub async fn delete(&self, id: &str) -> Result<Option<String>, WaseemError> {
         let mut entries = self.entries.lock().await;
-        if let Some(entry) = entries.get(id) {
-            let _guard = entry
-                .try_lock()
-                .map_err(|_| WaseemError::SessionWriteConflict(id.into()))?;
-            match tokio::fs::remove_file(self.path(id)).await {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e.into()),
-            }
-        } else {
-            return Ok(false);
-        }
-        Ok(entries.remove(id).is_some())
+        let Some(entry) = entries.get(id) else {
+            return Ok(None);
+        };
+        let state = entry
+            .try_lock()
+            .map_err(|_| WaseemError::SessionWriteConflict(id.into()))?;
+        let owner = state.key.canonical();
+        let persisted = match tokio::fs::remove_file(self.path(id)).await {
+            Ok(()) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
+        drop(state);
+        entries.remove(id);
+        Ok(persisted.then_some(owner))
     }
 }
 
@@ -1388,7 +1390,15 @@ mod tests {
             store.get(id).await.lock().await.messages[0].text_content(),
             "persist me"
         );
-        assert!(store.delete(id).await.unwrap());
+        assert!(store.delete(id).await.unwrap().is_some());
+    }
+    #[tokio::test]
+    async fn deleting_unknown_session_does_not_insert_a_phantom_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SessionStore::open(dir.path().into()).await.unwrap();
+        let _ = store.get("stale-session").await;
+        assert!(store.delete("stale-session").await.unwrap().is_none());
+        assert!(store.list().await.is_empty());
     }
     #[tokio::test]
     async fn restart_finalizes_interrupted_session_and_closes_orphaned_tool_calls() {

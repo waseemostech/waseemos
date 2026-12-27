@@ -1,0 +1,105 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "TUI, CLI and embedded Web UI control wiring acceptance",
+  "date_utc": "2026-12-27T00:35:26Z",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "node": "v24.21.0",
+    "python": "Python 3.14.7",
+    "browser": "Playwright CLI with Chromium"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": null,
+    "identity_basis": "working-tree source; checks and exercised surfaces are recorded below"
+  },
+  "checks": [
+    {
+      "command": "cargo test -p waseemos-tui --lib --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 16, "failed": 0 }
+    },
+    {
+      "command": "cargo test -p waseemos-cli --tests --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 13, "failed": 0 }
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test gateway_flow --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 1, "failed": 0 },
+      "result": {
+        "unknown_session_delete_returns_false": true,
+        "unknown_session_is_not_inserted_into_session_list": true
+      }
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --lib --locked",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 48, "failed": 0 }
+    },
+    {
+      "command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": { "passed": 5, "failed": 0 },
+      "result": {
+        "static_buttons_scanned": 47,
+        "forms_scanned": 7,
+        "unknown_web_ui_cli_or_tui_rpc_methods": 0,
+        "provider_name_pattern_compiles_in_v_mode": true
+      }
+    },
+    {
+      "command": "cargo build -p waseemos-cli --locked",
+      "exit_code": 0,
+      "required_for_pass": true
+    },
+    {
+      "command": "cargo check --workspace --locked",
+      "exit_code": 0,
+      "required_for_pass": true
+    },
+    {
+      "command": "Playwright against disposable loopback WaseemOS gateway and local OpenAI-compatible SSE stub",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "navigation_views_passed": 8,
+        "custom_provider_save_and_test": true,
+        "provider_test_reply": "15",
+        "provider_test_temporary_session_cleanup_warning": false,
+        "composer_draft_preserved": true,
+        "attached_image_preserved": true,
+        "automation_create_enable_disable_delete": true,
+        "workspace_file_open_and_parent_navigation": true,
+        "successful_session_delete": true,
+        "stale_session_delete_reported_not_found": true,
+        "provider_name_native_validation_valid_in_browser": true,
+        "browser_console_errors": 0,
+        "browser_console_warnings": 0
+      }
+    },
+    {
+      "command": "cargo fmt --all -- --check && git diff --check",
+      "exit_code": 0,
+      "required_for_pass": true
+    }
+  ],
+  "scope_proven": [
+    "All static Web UI buttons/forms have a direct, delegated, or form-submit handler; literal Web UI, CLI and TUI RPC calls map to canonical gateway protocol methods.",
+    "The provider-test flow reached a local fake provider, returned a response, preserved the chat draft and attached PNG, and reported no temporary-session cleanup warning.",
+    "Persisted session deletion succeeded; deleting an unknown session returned false and left the session list unchanged, so the UI displayed its stale-session message.",
+    "TUI navigation, forms, session resume and guarded cron deletion passed their state/action tests; CLI command integration and help/doctor paths passed."
+  ],
+  "scope_not_proven": [
+    "No hosted provider, messaging channel, Codex sign-in, model-quality, Docker, or destructive host gateway action was exercised.",
+    "The provider stub and gateway were loopback-only and used isolated temporary homes; this is protocol/UI acceptance, not a live external-provider claim."
+  ]
+}

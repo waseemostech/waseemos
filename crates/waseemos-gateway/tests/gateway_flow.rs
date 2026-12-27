@@ -158,6 +158,23 @@ async fn authenticated_gateway_runs_real_read_tool_and_persists_history() {
     assert_eq!(history.as_array().unwrap().len(), 4);
     assert_eq!(history[2]["role"], "tool");
     assert_eq!(history[2]["content"][0]["content"], "regression-payload");
+    let stale_id = "ui-stale-delete-probe";
+    let stale_history = client
+        .request("sessions.history", json!({"session_id": stale_id}))
+        .await
+        .unwrap();
+    assert_eq!(stale_history, json!([]));
+    let stale_delete = client
+        .request("sessions.delete", json!({"session_id": stale_id}))
+        .await
+        .unwrap();
+    assert_eq!(stale_delete["deleted"], false);
+    let sessions = client.request("sessions.list", json!({})).await.unwrap();
+    assert!(!sessions
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|id| id.as_str() == Some(stale_id)));
     let redacted = client.request("config.get", json!({})).await.unwrap();
     assert_eq!(redacted["gateway"]["auth"]["token"], "[redacted]");
     assert_eq!(redacted["providers"]["openai"]["api_key"], "[redacted]");
