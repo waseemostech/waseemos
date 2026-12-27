@@ -1,7 +1,7 @@
 //! # waseemos-agent
 //!
 //! Waseem Agent runtime: the core agent loop, tool execution, skills, context
-//! budgeting and the Docker sandbox probe used by `waseemos doctor`.
+//! budgeting and hardened Docker-backed command execution exposed as `sandbox_exec`.
 //!
 //! The unintegrated `EmbeddedBlockChunker`, `ModelSelection` and `SubagentRegistry`
 //! exports had zero production callers and were deleted in `W-P1-06`.

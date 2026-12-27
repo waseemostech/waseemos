@@ -15,6 +15,7 @@ pub mod plan;
 pub mod process;
 pub mod process_tree;
 pub mod read;
+pub mod sandbox;
 pub mod skills;
 
 #[async_trait]
@@ -97,6 +98,9 @@ impl ToolRegistry {
         let mut registry = Self::new();
         registry.workspace = workspace.canonicalize()?;
         registry.register(Box::new(bash::BashTool));
+        registry.register(Box::new(sandbox::SandboxTool::new(
+            registry.workspace.clone(),
+        )));
         registry.register(Box::new(read::ReadTool));
         let edits = std::sync::Arc::new(std::sync::Mutex::new(()));
         for name in ["write", "edit", "search"] {
@@ -556,5 +560,25 @@ mod tests {
         assert!(!registry.is_allowed("file_read"));
         assert!(!registry.is_allowed("bash"));
         assert!(registry.is_allowed("skills"));
+    }
+
+    #[test]
+    fn sandbox_exec_is_registered_and_respects_the_shared_tool_policy() {
+        let workspace = tempfile::tempdir().unwrap();
+        let mut registry = ToolRegistry::for_workspace(workspace.path(), false).unwrap();
+        assert!(registry
+            .definitions()
+            .iter()
+            .any(|definition| definition.name == "sandbox_exec"));
+
+        let config = waseemos_config::schema::AgentConfig {
+            tool_deny: vec!["sandbox_exec".into()],
+            ..Default::default()
+        };
+        registry.configure(&config, false);
+        assert!(!registry
+            .definitions()
+            .iter()
+            .any(|definition| definition.name == "sandbox_exec"));
     }
 }

@@ -15,14 +15,8 @@ pub fn budget_history(
         )?))
         .saturating_add(256);
     let available = max_tokens.checked_sub(overhead).filter(|n|*n>0).ok_or_else(||WaseemError::Agent("System prompt and tool schemas exceed the approximate input budget; raise agent.context_tokens or reduce workspace instructions".into()))?;
-    let guard = ContextWindowGuard::new(available);
-    let mut request = messages.to_vec();
-    while guard.check_capacity(&request).is_err() {
-        request = crate::compaction::Compaction::compact_history(
-            &request,
-            request.len().saturating_sub(1),
-        )?;
-    }
+    let request = crate::compaction::Compaction::compact_history_to_budget(messages, available)?;
+    ContextWindowGuard::new(available).check_capacity(&request)?;
     Ok(request)
 }
 
@@ -37,16 +31,14 @@ impl ContextWindowGuard {
 
     /// Byte-based heuristic for budgeting only; this is not model-tokenizer usage.
     pub fn estimate_tokens(text: &str) -> usize {
-        // Simple heuristic: 1 token ~= 4 chars for English tasks typically
+        // This byte heuristic is not a model-specific tokenizer.
         text.len().div_ceil(4)
     }
 
     /// Check a configured approximate budget, including tool arguments and results.
     pub fn check_capacity(&self, messages: &[ChatMessage]) -> Result<(), WaseemError> {
-        let mut total: usize = 0;
-        for msg in messages {
-            total = total.saturating_add(Self::estimate_tokens(&serde_json::to_string(msg)?));
-        }
+        let serialized = serde_json::to_string(messages)?;
+        let total = Self::estimate_tokens(&serialized);
 
         if total > self.max_tokens {
             Err(WaseemError::Agent(format!(

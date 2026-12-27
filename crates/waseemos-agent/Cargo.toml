@@ -5,7 +5,7 @@ edition.workspace = true
 authors.workspace = true
 license-file.workspace = true
 repository.workspace = true
-description = "Waseem Agent runtime: agent loop, tools, skills, context guard and Docker sandbox probe"
+description = "Waseem Agent runtime: agent loop, tools, skills, context guard and Docker sandbox execution"
 
 [dependencies]
 waseemos-types = { workspace = true }

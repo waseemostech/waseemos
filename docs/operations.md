@@ -4,7 +4,7 @@ The Docker image (`Dockerfile`) builds a static `x86_64-unknown-linux-musl` exec
 
 `waseemos-types` embeds `SOURCE_DATE_EPOCH` as build metadata when supplied; source builds without it use `0` instead of wall-clock time. Release builds should set it from the source commit timestamp and set `GIT_COMMIT` to the reviewed source revision. Builds from source archives without Git metadata remain deterministic when the same toolchain, dependency lockfile and environment are used.
 
-Model weights and provider accounts remain external. The container cannot drive a native Windows desktop. It does not mount the Docker socket or host filesystem. Agent shell commands execute inside the application container with the container user's OS permissions; `agent.access = "workspace"` restricts file-tool paths and command working directories, not OS shell privileges. The Docker `Sandbox` helper in `waseemos-agent` is not used to wrap `exec` or `process`.
+Model weights and provider accounts remain external. The container cannot drive a native Windows desktop. It does not mount the Docker socket or host filesystem. Agent shell commands execute inside the application container with the container user's OS permissions; `agent.access = "workspace"` restricts file-tool paths and command working directories, not OS shell privileges. The separate `sandbox_exec` tool is available when the process can reach a Docker daemon; it mounts only the configured workspace. The shipped distroless application image does not include Docker CLI or a Docker socket, so this tool is unavailable there unless an operator deliberately provides both.
 
 ## Start with Docker Compose
 
