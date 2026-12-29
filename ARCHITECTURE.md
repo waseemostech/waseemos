@@ -160,7 +160,7 @@ Resource and capability bounds enforced by `WasmHost` (`crates/waseemos-adapters
 - Fresh `Wasmtime` store per call with zero inherited env vars, CLI args, host files, sockets, or credentials.
 - Default limits: `10,000,000` fuel, `64 MiB` linear memory, `16 MiB` module cap, `1 MiB` request/response caps, `1` memory, `16` tables, `10,000` table elements.
 - `PackageStore::find_exact` inspects only `<id>/<semver>/`, rejects path traversal and symlinks, fails closed on multiple digest directories for the same version, and hands the already-verified `PackageArtifact` directly to `invoke_loaded` so package bytes are not scanned and hashed twice per call.
-- `WasmHost` caches up to 8 compiled modules using FIFO eviction while still re-checking `TrustStore::authorize` on every invocation.
+- `WasmHost` caches up to 8 compiled modules using FIFO eviction while still re-checking `TrustStore::authorize` atomically (single SQLite snapshot including `adapter_policy.revision`) on every invocation. On guest trap/failure, a control-character-sanitized stderr tail (up to 512 characters) is attached to the runtime error.
 
 ## 5. Persistence & state ownership
 

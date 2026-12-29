@@ -104,6 +104,17 @@ impl PackageStore {
         let staging_path = staging.keep();
         if let Err(error) = std::fs::rename(&staging_path, &destination) {
             let _ = std::fs::remove_dir_all(&staging_path);
+            if let Ok(existing) = load_package_directory(&destination) {
+                if hex::encode(package_digest(&existing)?) == digest {
+                    return Ok(InstalledPackage {
+                        adapter_id: package.manifest.id.clone(),
+                        version: package.manifest.version.clone(),
+                        package_sha256: digest,
+                        path: destination,
+                        integrity_ok: true,
+                    });
+                }
+            }
             return Err(store_error(error));
         }
         Ok(InstalledPackage {
@@ -129,17 +140,21 @@ impl PackageStore {
         })?;
         let adapter_root = self.root.join(adapter_id);
         let version_root = adapter_root.join(version);
-        if !adapter_root.exists() || !version_root.exists() {
-            return Err(TrustError::InvalidPackage(
-                "exact adapter version is not installed".into(),
-            ));
-        }
         for path in [&adapter_root, &version_root] {
-            let metadata = std::fs::symlink_metadata(path).map_err(store_error)?;
-            if !metadata.is_dir() || metadata.file_type().is_symlink() {
-                return Err(TrustError::InvalidPackage(
-                    "package-store path contains a symlink or non-directory".into(),
-                ));
+            match std::fs::symlink_metadata(path) {
+                Ok(metadata) => {
+                    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+                        return Err(TrustError::InvalidPackage(
+                            "package-store path contains a symlink or non-directory".into(),
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(TrustError::InvalidPackage(
+                        "exact adapter version is not installed".into(),
+                    ));
+                }
+                Err(error) => return Err(store_error(error)),
             }
         }
         let entries = sorted_dirs(&version_root)?;
@@ -236,8 +251,15 @@ impl PackageStore {
 }
 
 fn sorted_dirs(root: &Path) -> Result<Vec<PathBuf>, TrustError> {
-    if !root.exists() {
-        return Ok(Vec::new());
+    match std::fs::symlink_metadata(root) {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
+        Ok(_) => {
+            return Err(TrustError::InvalidPackage(
+                "package-store path contains a symlink or non-directory".into(),
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(store_error(error)),
     }
     let mut entries = std::fs::read_dir(root)
         .map_err(store_error)?

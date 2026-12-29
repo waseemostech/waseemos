@@ -58,7 +58,9 @@ pub fn scrub_telegram_token_urls(text: &str) -> String {
             }
         }
         // Copy one UTF-8 character boundary safely.
-        let ch = text[i..].chars().next().unwrap();
+        let Some(ch) = text[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }

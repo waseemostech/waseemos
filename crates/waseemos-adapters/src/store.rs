@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 const SCHEMA_VERSION: i64 = 2;
-type AuthorizationRow = (String, Vec<u8>, Option<i64>, Option<i64>);
+type AuthorizationRow = (String, Vec<u8>, Option<i64>, Option<i64>, i64, i64);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TrustedKeyRecord {
@@ -131,14 +131,24 @@ impl TrustStore {
                 "policy revision and time must be positive SQLite integers".into(),
             ));
         }
-        let conn = self.connect()?;
-        let current = self.policy_revision()?;
+        let mut conn = self.connect()?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(store_error)?;
+        let current: i64 = tx
+            .query_row(
+                "SELECT revision FROM adapter_policy WHERE singleton = 1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(store_error)?;
+        let current = u64::try_from(current).map_err(store_error)?;
         if revision <= current {
             return Err(TrustError::Store(format!(
                 "policy revision must be greater than current revision {current}"
             )));
         }
-        let updated = conn
+        let updated = tx
             .execute(
                 "UPDATE adapter_policy SET revision = ?1, updated_at = ?2 WHERE singleton = 1 AND revision = ?3",
                 params![revision as i64, now as i64, current as i64],
@@ -149,6 +159,7 @@ impl TrustStore {
                 "policy revision changed concurrently; retry with current revision".into(),
             ));
         }
+        tx.commit().map_err(store_error)?;
         Ok(revision)
     }
 
@@ -322,16 +333,41 @@ impl TrustStore {
         let conn = self.connect()?;
         let row: Option<AuthorizationRow> = conn
             .query_row(
-                "SELECT a.signed_approval_json, k.public_key, g.revoked_at, k.revoked_at FROM permission_grants g JOIN approvals a ON a.approval_id = g.approval_id JOIN trusted_keys k ON k.key_id = a.key_id WHERE a.adapter_id = ?1 AND a.version = ?2 AND a.package_sha256 = ?3 AND g.permission = ?4 AND a.expires_at > ?5 AND g.revoked_at IS NULL AND k.revoked_at IS NULL ORDER BY a.expires_at DESC LIMIT 1",
+                "SELECT a.signed_approval_json, k.public_key, g.revoked_at, k.revoked_at, a.policy_revision, p.revision
+                 FROM permission_grants g
+                 JOIN approvals a ON a.approval_id = g.approval_id
+                 JOIN trusted_keys k ON k.key_id = a.key_id
+                 JOIN adapter_policy p ON p.singleton = 1
+                 WHERE a.adapter_id = ?1
+                   AND a.version = ?2
+                   AND a.package_sha256 = ?3
+                   AND g.permission = ?4
+                   AND a.expires_at > ?5
+                   AND g.revoked_at IS NULL
+                   AND k.revoked_at IS NULL
+                   AND a.policy_revision = p.revision
+                 ORDER BY a.expires_at DESC
+                 LIMIT 1",
                 params![package.manifest.id, package.manifest.version, digest, permission, now as i64],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
             )
             .optional()
             .map_err(store_error)?;
-        let Some((signed_json, public_bytes, grant_revoked_at, key_revoked_at)) = row else {
+        let Some((
+            signed_json,
+            public_bytes,
+            grant_revoked_at,
+            key_revoked_at,
+            approval_policy,
+            current_policy,
+        )) = row
+        else {
             return Err(TrustError::PermissionDenied);
         };
-        if grant_revoked_at.is_some() || key_revoked_at.is_some() {
+        if grant_revoked_at.is_some()
+            || key_revoked_at.is_some()
+            || approval_policy != current_policy
+        {
             return Err(TrustError::PermissionDenied);
         }
         let signed: SignedApproval = serde_json::from_str(&signed_json).map_err(|_| {
@@ -347,7 +383,7 @@ impl TrustStore {
             revoked: false,
         };
         let verified = verify_approval(package, &signed, &trusted, now)?;
-        if signed.body.policy_revision != self.policy_revision()? {
+        if signed.body.policy_revision != u64::try_from(current_policy).map_err(store_error)? {
             return Err(TrustError::PermissionDenied);
         }
         if !signed.body.permissions.iter().any(|p| p == permission) {

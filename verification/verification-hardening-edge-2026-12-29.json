@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "verification_id": "hardening-edge-2026-12-29",
+  "date": "2026-12-29",
+  "scope": "Workspace-wide production code audit (zero allow(dead_code)/allow(unused), zero todo/unimplemented/FIXME, zero production .unwrap()), atomic TrustStore policy checks, symlink-safe PackageStore checks, sanitized WASI stderr on guest trap with FIFO eviction test, and real Microsoft Edge CDP integration tests.",
+  "environment": {
+    "os": "Windows",
+    "browser": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "docker_available": false,
+    "ollama_available": false,
+    "codex_available": false
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "passed"
+    },
+    {
+      "command": "cargo test -p waseemos-adapters --lib --locked",
+      "status": "passed",
+      "unit_tests_passed": 13,
+      "unit_tests_failed": 0
+    },
+    {
+      "command": "cargo test -p waseemos-utils --lib --locked",
+      "status": "passed",
+      "unit_tests_passed": 16,
+      "unit_tests_failed": 0
+    },
+    {
+      "command": "cargo test -p waseemos-browser --locked -- --ignored --nocapture",
+      "status": "passed",
+      "unit_tests_passed": 1,
+      "unit_tests_failed": 0,
+      "notes": "actual_chromium_renders_page_and_exits passed against local HTTP server using Microsoft Edge (2.95s)."
+    },
+    {
+      "command": "cargo test -p waseemos-agent --test host_browser --locked -- --ignored --nocapture",
+      "status": "passed",
+      "unit_tests_passed": 1,
+      "unit_tests_failed": 0,
+      "notes": "actual_browser_input_click_evaluation_screenshot_and_session_isolation passed using Microsoft Edge (1.92s)."
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "status": "passed"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "status": "passed"
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "status": "passed",
+      "notes": "18 crates, 0 unused dependency findings."
+    },
+    {
+      "command": "node scripts/test-web-js.mjs",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "static_audits": {
+    "allow_dead_code_or_unused_in_crates": 0,
+    "todo_unimplemented_fixme_hack_in_non_test_src": 0,
+    "production_unwrap_calls_in_non_test_src": 0,
+    "web_asset_allowlist_parity": "27/27 exact match"
+  },
+  "limitations": [
+    "Docker daemon is not installed on this host; sandbox_exec live container run and container Trivy scan remain unverified locally.",
+    "Unlocked interactive desktop test and live Ollama/Codex/channel credentials were not run.",
+    "Firefox extension integration is not a Rust runtime dependency; browser automation uses CDP against Chromium/Edge."
+  ],
+  "source_sha256": {
+    "crates/waseemos-adapters/src/store.rs": "36703734f184e4a1a2f66c53e7dbd5e5877510a74d938cf3c44f5a2c8acd7321",
+    "crates/waseemos-adapters/src/package_store.rs": "f5dcc3a9fe52679ea7d48f9e86c37d88204cf8cdd6d86568caf0929e72b9f731",
+    "crates/waseemos-adapters/src/wasm_host.rs": "0eb9016cc99ad9d783a3966731c8a6d6c064aa1e932f88046a72b197109b2689",
+    "crates/waseemos-utils/src/secrets.rs": "8d9c3c89e1a18cc06f5000eb030763988464d3ee30f193e3b7f67c3403e78e1d"
+  }
+}

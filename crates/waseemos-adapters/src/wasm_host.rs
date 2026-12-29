@@ -181,7 +181,9 @@ impl WasmHost {
         let stdout = MemoryOutputPipe::new(self.limits.response_bytes);
         let stderr = MemoryOutputPipe::new(64 * 1024);
         let mut wasi = WasiCtx::builder();
-        wasi.stdin(stdin).stdout(stdout.clone()).stderr(stderr);
+        wasi.stdin(stdin)
+            .stdout(stdout.clone())
+            .stderr(stderr.clone());
         let limits = StoreLimitsBuilder::new()
             .memory_size(self.limits.memory_bytes)
             .table_elements(10_000)
@@ -209,7 +211,14 @@ impl WasmHost {
             .map_err(|_| {
                 TrustError::Runtime("WASM module must export a no-argument _start".into())
             })?;
-        start.call(&mut store, ()).map_err(runtime_error)?;
+        if let Err(error) = start.call(&mut store, ()) {
+            let tail = sanitize_stderr(&stderr.contents());
+            return Err(if tail.is_empty() {
+                runtime_error(error)
+            } else {
+                TrustError::Runtime(format!("{error} (stderr: {tail})"))
+            });
+        }
         let output = stdout.contents().to_vec();
         if output.len() > self.limits.response_bytes {
             return Err(TrustError::Runtime(
@@ -228,6 +237,26 @@ impl WasmHost {
 struct WasmStoreState {
     wasi: wasmtime_wasi::p1::WasiP1Ctx,
     limits: StoreLimits,
+}
+
+fn sanitize_stderr(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let cleaned: String = text
+        .chars()
+        .map(|ch| {
+            if ch.is_control() && ch != '\n' && ch != '\t' {
+                ' '
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.chars().count() <= 512 {
+        trimmed.to_owned()
+    } else {
+        trimmed.chars().take(512).collect()
+    }
 }
 
 fn runtime_error(error: impl std::fmt::Display) -> TrustError {
@@ -368,5 +397,61 @@ mod tests {
         assert!(host
             .invoke(&dir.path().join("wait"), &wait_trust, "test.run", b"{}", 4)
             .is_err());
+    }
+
+    #[test]
+    fn module_cache_evicts_oldest_entry_fifo_and_surfaces_stderr_on_trap() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = WasmHost::new(WasmLimits::default()).unwrap();
+        let mut digests = Vec::new();
+        for index in 0..=MAX_CACHED_WASM_MODULES {
+            let payload = format!(r#"{{"n":{index}}}"#);
+            let wat_payload = payload.replace('"', r#"\""#);
+            let wat_src = format!(
+                r#"(module
+                  (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+                  (memory (export "memory") 1)
+                  (data (i32.const 32) "{wat_payload}")
+                  (func (export "_start")
+                    i32.const 0 i32.const 32 i32.store
+                    i32.const 4 i32.const {} i32.store
+                    i32.const 1 i32.const 0 i32.const 1 i32.const 8 call $write drop))"#,
+                payload.len()
+            );
+            let wasm = wat::parse_str(wat_src).unwrap();
+            let root = dir.path().join(format!("m{index}"));
+            let trust = approved_package(&root, &wasm);
+            let package = load_package_directory(&root).unwrap();
+            digests.push(hex::encode(package_digest(&package).unwrap()));
+            let out = host
+                .invoke_loaded(&package, &trust, "test.run", b"{}", 4)
+                .unwrap();
+            assert_eq!(out, payload.as_bytes());
+        }
+        {
+            let cache = host.modules.lock().unwrap();
+            assert_eq!(cache.entries.len(), MAX_CACHED_WASM_MODULES);
+            assert!(!cache.entries.contains_key(&digests[0]));
+            assert!(cache.entries.contains_key(digests.last().unwrap()));
+        }
+
+        let trap_wasm = wat::parse_str(
+            r#"(module
+              (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 32) "boom-detail")
+              (func (export "_start")
+                i32.const 0 i32.const 32 i32.store
+                i32.const 4 i32.const 11 i32.store
+                i32.const 2 i32.const 0 i32.const 1 i32.const 8 call $write drop
+                unreachable))"#,
+        )
+        .unwrap();
+        let trap_root = dir.path().join("trap");
+        let trap_trust = approved_package(&trap_root, &trap_wasm);
+        let err = host
+            .invoke(&trap_root, &trap_trust, "test.run", b"{}", 4)
+            .unwrap_err();
+        assert!(err.to_string().contains("boom-detail"), "{err}");
     }
 }

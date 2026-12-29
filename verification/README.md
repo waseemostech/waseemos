@@ -12,6 +12,7 @@ This directory holds the repository's JSON evidence. Historical records remain e
 - [Phase 3 source-backed adapter slot catalog verification](verification-p3-slot-catalog-2026-12-28.json)
 - [Adapter trust, package store and CLI verification](verification-p4-trust-primitives-2026-12-28.json)
 - [Restricted WASI host, CLI execution and authenticated Gateway invocation](verification-p5-wasi-host-2026-12-29.json)
+- [Hardening audit and real Microsoft Edge CDP integration verification](verification-hardening-edge-2026-12-29.json)
 - [Documentation and source consistency verification](verification-docs-sync-2026-12-27.json)
 
 ## Workspace and release
