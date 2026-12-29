@@ -8,6 +8,8 @@
 !.cargo/config.toml
 !crates/
 !crates/**
+!vendor/
+!vendor/**
 !configs/
 !configs/container.json
 **/target

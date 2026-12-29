@@ -11,9 +11,24 @@
   },
   "github_actions_findings": {
     "latest_runs": [
-      {"run_id": 52073471381, "workflow": "Secret protection", "head_sha": "58e13d2", "conclusion": "failure"},
-      {"run_id": 52073471374, "workflow": "Rust quality", "head_sha": "58e13d2", "conclusion": "failure"},
-      {"run_id": 52073471354, "workflow": "Container and security", "head_sha": "58e13d2", "conclusion": "failure"}
+      {
+        "run_id": 52073471381,
+        "workflow": "Secret protection",
+        "head_sha": "58e13d2",
+        "conclusion": "failure"
+      },
+      {
+        "run_id": 52073471374,
+        "workflow": "Rust quality",
+        "head_sha": "58e13d2",
+        "conclusion": "failure"
+      },
+      {
+        "run_id": 52073471354,
+        "workflow": "Container and security",
+        "head_sha": "58e13d2",
+        "conclusion": "failure"
+      }
     ],
     "blocker_root_cause": "All jobs in the latest runs failed in under 10 seconds without starting: check-run annotation 'The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings'. This is a GitHub account billing/spending-limit gate, not a code defect; it cannot be resolved by repository changes.",
     "last_executed_run": {
@@ -26,6 +41,37 @@
       "warnings": [
         "Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/setup-python@v5, actions/upload-artifact@v4.",
         "macOS linker: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table (waseemos-cli bin waseemos generated 1 warning)."
+      ]
+    },
+    "billing_cleared_and_first_hosted_run": {
+      "pushed_commit": "dd4ecbe",
+      "runs": [
+        {
+          "run_id": 52600549764,
+          "workflow": "Rust quality",
+          "passed": [
+            "Workspace (windows-latest)",
+            "Workspace (ubuntu-latest)",
+            "RustSec audit",
+            "Docs, scripts and dependency audit"
+          ],
+          "cancelled": [
+            "Workspace (macos-latest) - cancelled by GitHub before starting (0 steps, no logs)",
+            "Reproducible release build - 45-minute job timeout in first cold release build (still compiling dependencies)"
+          ]
+        },
+        {
+          "run_id": 52600549729,
+          "workflow": "Container and security",
+          "failed_step": "Build and load the real runtime image",
+          "error": "error: patch location /build/vendor/proc-macro-error2 does not contain packages matching proc-macro-error2"
+        },
+        {
+          "run_id": 52600549787,
+          "workflow": "Secret protection",
+          "failed_step": "Scan complete Git history with Gitleaks",
+          "error": "leaks found: 2 (generic-api-key false positives on SHA-256 integrity hashes in evidence JSON paths containing secrets.rs / secrets.yml)"
+        }
       ]
     }
   },
@@ -56,38 +102,129 @@
       "id": "dead-code-cleanup",
       "root_cause": "32+ public functions/types with zero references anywhere in the workspace plus 2 orphaned crate dependencies (base64 in waseemos-media, uuid in waseemos-types) and stale docs.",
       "fix": "Removed unreferenced Sandbox compatibility wrappers, unused media/provider/channel/gateway/types/config/web helpers, legacy Signal envelope structs, and orphan dependencies; Cargo.lock refreshed (2 dependency entries removed); docs synced."
+    },
+    {
+      "id": "docker-vendor-patch-context",
+      "root_cause": "Cargo.toml declares [patch.crates-io] proc-macro-error2 = { path = \"vendor/proc-macro-error2\" } (local patch for Rust 1.99 future-incompat), but .dockerignore denied vendor/ and Dockerfile never copied it, so cargo build inside the image failed immediately with exit code 101.",
+      "fix": ".dockerignore whitelists vendor/ and vendor/**; Dockerfile adds COPY vendor vendor before the cargo build."
+    },
+    {
+      "id": "gitleaks-evidence-hash-false-positive",
+      "root_cause": "gitleaks generic-api-key matched 64-hex SHA-256 integrity hashes in verification evidence JSON files because their file-path keys contain the keyword \"secrets\" (secrets.rs / secrets.yml); 2 findings across 24 commits.",
+      "fix": "Extended the existing narrow [allowlist] in .gitleaks.toml with exact hash-map regexes and exact evidence file paths only; default detection rules remain active everywhere else.",
+      "empirical_proof": "gitleaks v8.30.1 git . --redact --log-opts=--all: 0 findings across 24 commits."
+    },
+    {
+      "id": "reproducibility-job-timeout",
+      "root_cause": "Two independent cold release builds on a 2-core ubuntu-latest runner exceeded the 45-minute job timeout while compiling dependencies of the first build.",
+      "fix": "ci.yml reproducibility job timeout-minutes raised to 120 and Swatinem/rust-cache added for the first independent target dir."
     }
   ],
   "checks": [
-    {"command": "cargo fmt --all -- --check", "status": "passed"},
-    {"command": "cargo check --workspace --all-targets --locked", "status": "passed", "exit_code": 0},
-    {"command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings", "status": "passed", "exit_code": 0, "warnings": 0},
-    {"command": "cargo test --workspace --all-targets --locked", "status": "passed", "exit_code": 0, "suites": 63, "passed": 419, "failed": 0, "ignored": 7},
-    {"command": "cargo build --workspace --all-targets --locked", "status": "passed", "exit_code": 0, "artifact": "target/debug/waseemos.exe", "bytes": 140838400, "sha256": "843b3a869eac2ba6627ee3b9d50db34eeb5f4e610defd850d5032cf44ea59f43"},
-    {"command": "cargo build --release --locked --package waseemos-cli --bin waseemos (Windows)", "status": "passed", "exit_code": 0, "artifact": "target/release/waseemos.exe", "bytes": 79951360, "sha256": "0398b643c88875379c24ba5d4ae82436d86e6f21a361d9b9a595c96e3ee6e00b", "version_output": "waseemos 0.1.0"},
-    {"command": "cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos (D: WSL WaseemosTools, Debian bookworm musl-gcc specs, RUSTFLAGS=-C target-feature=+crt-static -C relocation-model=static)", "status": "passed", "exit_code": 0, "artifact": "ELF 64-bit LSB executable, statically linked, stripped", "bytes": 63636096, "sha256": "cdea05a1e6fbf232be8f003165b529e9476aa3b887b4fe1a378a03fe9bf1f69c", "readelf_l": "no INTERP; 8 program headers", "readelf_d": "There is no dynamic section in this file.", "version_output": "waseemos 0.1.0"},
-    {"command": "cargo test -p waseemos-channels --lib --locked (40 repeats of cancelled_queued_send_is_not_dispatched_after_the_actor_unblocks)", "status": "passed", "repeat_passes": 40, "repeat_failures": 0},
-    {"command": "python scripts/verify-docs.py", "status": "passed", "pinned_workflow_actions": 13},
-    {"command": "python -m unittest discover -s scripts/tests -v", "status": "passed", "tests": 10, "failures": 0},
-    {"command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs", "status": "passed", "tests": 5, "failures": 0},
-    {"command": "python scripts/check-deps.py", "status": "passed", "unused_dependency_findings": 0}
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "passed"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --locked",
+      "status": "passed",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "status": "passed",
+      "exit_code": 0,
+      "warnings": 0
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "status": "passed",
+      "exit_code": 0,
+      "suites": 63,
+      "passed": 419,
+      "failed": 0,
+      "ignored": 7
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "status": "passed",
+      "exit_code": 0,
+      "artifact": "target/debug/waseemos.exe",
+      "bytes": 140838400,
+      "sha256": "843b3a869eac2ba6627ee3b9d50db34eeb5f4e610defd850d5032cf44ea59f43"
+    },
+    {
+      "command": "cargo build --release --locked --package waseemos-cli --bin waseemos (Windows)",
+      "status": "passed",
+      "exit_code": 0,
+      "artifact": "target/release/waseemos.exe",
+      "bytes": 79951360,
+      "sha256": "0398b643c88875379c24ba5d4ae82436d86e6f21a361d9b9a595c96e3ee6e00b",
+      "version_output": "waseemos 0.1.0"
+    },
+    {
+      "command": "cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos (D: WSL WaseemosTools, Debian bookworm musl-gcc specs, RUSTFLAGS=-C target-feature=+crt-static -C relocation-model=static)",
+      "status": "passed",
+      "exit_code": 0,
+      "artifact": "ELF 64-bit LSB executable, statically linked, stripped",
+      "bytes": 63636096,
+      "sha256": "cdea05a1e6fbf232be8f003165b529e9476aa3b887b4fe1a378a03fe9bf1f69c",
+      "readelf_l": "no INTERP; 8 program headers",
+      "readelf_d": "There is no dynamic section in this file.",
+      "version_output": "waseemos 0.1.0"
+    },
+    {
+      "command": "cargo test -p waseemos-channels --lib --locked (40 repeats of cancelled_queued_send_is_not_dispatched_after_the_actor_unblocks)",
+      "status": "passed",
+      "repeat_passes": 40,
+      "repeat_failures": 0
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "status": "passed",
+      "pinned_workflow_actions": 13
+    },
+    {
+      "command": "python -m unittest discover -s scripts/tests -v",
+      "status": "passed",
+      "tests": 10,
+      "failures": 0
+    },
+    {
+      "command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs",
+      "status": "passed",
+      "tests": 5,
+      "failures": 0
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "status": "passed",
+      "unused_dependency_findings": 0
+    },
+    {
+      "command": "gitleaks v8.30.1 git . --redact --log-opts=--all",
+      "status": "passed",
+      "commits": 24,
+      "findings": 0
+    }
   ],
   "limitations": [
-    "GitHub Billing & plans must be cleared by the owner before hosted Actions jobs can start; this is not fixable in the repository.",
     "Docker is not available on this host (and installing Docker Desktop requires Administrator privileges not held by this session), so the full container image build, scripts/container-smoke.sh and Trivy image scan remain unverified locally. The equivalent Dockerfile static-musl compile and readelf gates were verified on a D:-drive WSL toolchain using the exact Debian bookworm musl-gcc specs.",
-    "Hosted CI runs (including the reproducibility job and macOS/Ubuntu matrix) remain unverified until GitHub billing is cleared.",
+    "Hosted CI verification of the follow-up fixes (vendor COPY, gitleaks allowlist, reproducibility timeout) is pending the next push; the GitHub-cancelled macOS job needs a hosted retry.",
     "Three unmaintained-crate cargo audit warnings (chrono, paste, proc-macro-error2) have no fixed upstream upgrade and are allowed warnings; proc-macro-error2 is additionally patched locally to fix the Rust 1.99 future-incompat error."
   ],
   "source_sha256": {
-    ".github/workflows/ci.yml": "190c1152140231bf9e622488cb9ce9a1331c9bee4fd0089e3b4572158163e763",
+    ".github/workflows/ci.yml": "735d8e3c8eab2413a2a5a54a06a9e06889eac45c8718fee9cd5269e3833d0e24",
     ".github/workflows/container.yml": "2c461e0b9302ef68b3a1746b56e4e514784aa957127ead30e10933c31d6bdcb9",
     ".github/workflows/secrets.yml": "e3295e4b199e61a6d50d200390f417e1e8cd0482662c221c1c5a72314999a5d3",
-    "Dockerfile": "94fe962092a49ccbe826a694dbd26825f6281701d7ce0e985ac4358891a896f7",
+    "Dockerfile": "b5e2bf0d9d5b0bdf699226f3cc5ca9fbcc7ee05934329cce567697e6946093a1",
     ".cargo/config.toml": "ba6466f09a9978406c26b9805c10c608ae7a965d5bda8f813a13b6efc5cbfa4c",
     "scripts/verify-docs.py": "7a71c2375b374756555d7ae144bcd650567d085adc7ecff3966d2a98a81804ac",
     "scripts/tests/test_verify_docs.py": "f002bb2029205ce6cad5190a4272c6747e7d5ba643fd5d6bc4d654f00a72dd84",
     "crates/waseemos-channels/src/manager.rs": "dada53f7c5361b91b0a1d024e7b6d627d73040fb818807423962978f99d36304",
     "crates/waseemos-agent/src/sandbox.rs": "94f8b22deef854d65e12611db5a3a69ce6ef428e47440ecdf9bfab8f0153b716",
-    "Cargo.lock": "87b6fe462176c71f4f44fcd0fe0dbd1e73edc88eb85d6591684239a4282d67de"
+    "Cargo.lock": "87b6fe462176c71f4f44fcd0fe0dbd1e73edc88eb85d6591684239a4282d67de",
+    ".gitleaks.toml": "b3de7f65e586a67f1f380a0c4ed25a40354b414be515ec0b756bd1e52f0c269d",
+    ".dockerignore": "129093cfe30d1ac0dbd74434768657a6ea198cbdf8aa9c497ecc462a30f89983"
   }
 }
