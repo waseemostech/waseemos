@@ -220,9 +220,9 @@
     }
   ],
   "limitations": [
-    "Docker is not available on this host (and installing Docker Desktop requires Administrator privileges not held by this session), so the full container image build, scripts/container-smoke.sh and Trivy image scan remain unverified locally. The equivalent Dockerfile static-musl compile and readelf gates were verified on a D:-drive WSL toolchain using the exact Debian bookworm musl-gcc specs.",
-    "Hosted CI verification of the follow-up fixes (vendor COPY, gitleaks allowlist, reproducibility timeout) is pending the next push; the GitHub-cancelled macOS job needs a hosted retry.",
-    "Three unmaintained-crate cargo audit warnings (chrono, paste, proc-macro-error2) have no fixed upstream upgrade and are allowed warnings; proc-macro-error2 is additionally patched locally to fix the Rust 1.99 future-incompat error."
+    "Reproducible release build is genuinely failing (hash mismatch above); diagnosing the exact nondeterministic bytes requires a second full local release build (~40 min). No suppressive fix was applied.",
+    "GitHub cancelled the macOS matrix job before start (0 steps, no logs) in three consecutive Rust quality runs; hosted-runner/billing-side issue, not a code or workflow syntax failure.",
+    "Three unmaintained-crate cargo audit warnings (chrono, paste, proc-macro-error2) have no fixed upstream upgrade and are allowed warnings."
   ],
   "source_sha256": {
     ".github/workflows/ci.yml": "735d8e3c8eab2413a2a5a54a06a9e06889eac45c8718fee9cd5269e3833d0e24",
@@ -237,5 +237,60 @@
     "Cargo.lock": "87b6fe462176c71f4f44fcd0fe0dbd1e73edc88eb85d6591684239a4282d67de",
     ".gitleaks.toml": "b3de7f65e586a67f1f380a0c4ed25a40354b414be515ec0b756bd1e52f0c269d",
     ".dockerignore": "129093cfe30d1ac0dbd74434768657a6ea198cbdf8aa9c497ecc462a30f89983"
+  },
+  "hosted_ci_proof": {
+    "container_and_security": {
+      "run_id": 52610713770,
+      "head_sha": "1a03daa",
+      "conclusion": "success",
+      "image_digest": "sha256:37fa9a854d7d3d343cd358f0325cb0da91b364159fcadcb9041811c1731da7d0",
+      "steps": {
+        "Build and load the real runtime image": "success (static musl readelf gates passed)",
+        "Build and test the actual deployment": "success: PASS: health, assets, request IDs, auth rejection/acceptance and graceful shutdown.",
+        "Scan runtime image for HIGH and CRITICAL vulnerabilities": "success (Trivy: 0 HIGH/CRITICAL vulnerabilities on debian 13.8)"
+      }
+    },
+    "secret_protection": {
+      "run_ids": [
+        52609000754,
+        52611093481,
+        52611461745,
+        52616311366
+      ],
+      "conclusion": "success (gitleaks 0 findings)"
+    },
+    "rust_quality": {
+      "run_id": 52616311298,
+      "head_sha": "3d2c3e7",
+      "passed": [
+        "Workspace (windows-latest)",
+        "Workspace (ubuntu-latest)",
+        "RustSec audit",
+        "Docs, scripts and dependency audit"
+      ],
+      "pending": [
+        "Reproducible release build (120-minute timeout)"
+      ],
+      "cancelled_by_github_before_start": [
+        "Workspace (macos-latest)"
+      ],
+      "result": {
+        "passed": [
+          "Workspace (windows-latest)",
+          "Workspace (ubuntu-latest)",
+          "RustSec audit",
+          "Docs, scripts and dependency audit"
+        ],
+        "cancelled_by_github_before_start": [
+          "Workspace (macos-latest)"
+        ],
+        "reproducible_release_build": {
+          "status": "failed (genuine nondeterminism, not a timeout)",
+          "release_a_sha256": "9ee84fa37c5be784a8f8f9f30372b7fa185b5b8672f9c90b5693494edcf3dae1",
+          "release_b_sha256": "b521f19356fe4b1126df6bdc559538f8ad35ca767db78131a476ae2dc40f9ad8",
+          "note": "Two independent cold release builds with SOURCE_DATE_EPOCH=0 produced different binaries. Local two-build byte-diff reproduction was started in D-drive WSL but stopped before the second build finished; exact differing bytes remain to be diagnosed."
+        }
+      }
+    }
   }
 }

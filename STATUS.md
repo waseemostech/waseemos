@@ -4,14 +4,12 @@ Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session ev
 
 ## Current state
 
-- **GitHub billing gate cleared.** Pushed `dd4ecbe` to `origin/main` (includes the 3 earlier commits `aebe08c`, `a115d4c`, `1a477b8`). Hosted jobs now start normally.
-- **First hosted run on `dd4ecbe`:** `Rust quality` (`52600549764`) — Windows, Ubuntu, RustSec audit, static docs/scripts/deps audit all **passed**; macOS job was cancelled by GitHub before starting (0 steps, no logs); `Reproducible release build` hit its 45-minute job timeout during the first cold release build (was still compiling dependencies).
-  - Fix: `ci.yml` reproducibility job `timeout-minutes: 120` plus `Swatinem/rust-cache` on the first independent target dir.
-- **Container (`52600549729`) and Secret protection (`52600549787`) failed on real defects revealed once jobs started:**
-  - `Dockerfile` / `.dockerignore`: Cargo.toml declares `[patch.crates-io] proc-macro-error2 = { path = "vendor/proc-macro-error2" }`, but `.dockerignore` excluded `vendor/` and Dockerfile never copied it (`patch location /build/vendor/proc-macro-error2 does not contain packages matching proc-macro-error2`). Fixed by whitelisting `vendor/` and adding `COPY vendor vendor` before the build.
-  - `.gitleaks.toml`: two `generic-api-key` false positives on SHA-256 integrity hashes in evidence JSON files whose paths contain `secrets.rs`/`secrets.yml`. Extended the existing narrow exact-path/exact-pattern allowlist (default rules stay active elsewhere); verified with the exact `gitleaks v8.30.1` binary: 0 findings across all 24 commits.
-- **Actions fixes landed in `dd4ecbe`:** all 13 action references pinned to verified full commit SHAs of Node 24 releases; static checks consolidated into one Ubuntu job + `scripts/check-deps.py`; Cargo build cache on 3-OS matrix; duplicate Gitleaks job removed; `verify-docs.py` enforces SHA pinning; `.cargo/config.toml` macOS `-Wl,-no_compact_unwind`; flaky channel-actor cancellation test fixed; 32+ unreferenced public functions/types and 2 orphan crate deps removed.
-- **D:-drive toolchain installed (C: unused):** WSL2 distro `WaseemosTools` at `D:\wsl-tools\distro` with Rust 1.99.1 + `x86_64-unknown-linux-musl` + cargo registry cache + Debian bookworm `musl-gcc.specs` wrapper. Used to verify the exact Dockerfile static-musl compile of the final workspace source.
+- **GitHub billing gate cleared; all fixes pushed to `origin/main`** (`dd4ecbe`, `1a03daa`, `afc37ef`, `a1ec5b0`; owner then pushed `3d2c3e7` typo fix). Local `main` is fast-forwarded to `3d2c3e7`, working tree clean.
+- **Container and security — PASS** (`52610713770`, `1a03daa`): static-musl image built with `readelf` gates, `container-smoke.sh` passed (`PASS: health, assets, request IDs, auth rejection/acceptance and graceful shutdown`), Trivy HIGH/CRITICAL scan clean (0 vulnerabilities on debian 13.8), image `sha256:37fa9a854d7d3d343cd358f0325cb0da91b364159fcadcb9041811c1731da7d0`.
+- **Secret protection — PASS** (`52609000754`, `52611093481`, `52611461745`, `52616311366`): Gitleaks 0 findings across all 24 commits.
+- **Rust quality** (`52616311298`, `3d2c3e7`): Windows, Ubuntu, RustSec audit and static docs/scripts/deps audit **passed**; macOS job cancelled by GitHub before starting (0 steps, no logs — hosted-runner/billing-side issue); `Reproducible release build` **failed on genuine nondeterminism** (not a timeout): two independent cold release builds with `SOURCE_DATE_EPOCH=0` produced `9ee84fa37c5be784a8f8f9f30372b7fa185b5b8672f9c90b5693494edcf3dae1` vs `b521f19356fe4b1126df6bdc559538f8ad35ca767db78131a476ae2dc40f9ad8`. No suppressive fix applied.
+- **Root causes fixed across the session:** static-musl `PT_INTERP`/`NEEDED` link failure (`-C relocation-model=static`), missing `vendor/` Docker patch context (`.dockerignore` + `COPY vendor vendor`), Gitleaks false positives on evidence SHA-256 maps (narrow exact-path allowlist), invalid `runner.temp` in job-level `env` (workflow validation), reproducibility job 45-minute timeout raised to 120, Node 24 full-SHA action pins, macOS compact-unwind linker warning, flaky channel-actor cancellation test, 32+ unreferenced public functions/types and 2 orphan crate deps.
+- **D:-drive toolchain installed (C: unused):** WSL2 distro `WaseemosTools` at `D:\wsl-tools\distro` with Rust 1.99.1 + `x86_64-unknown-linux-musl` + cargo registry cache + Debian bookworm `musl-gcc.specs` wrapper; used to verify the exact Dockerfile static-musl compile. `gitleaks v8.30.1` and `actionlint v1.7.12` binaries are in `D:\wsl-tools\bin`.
 
 ## Verified locally
 
@@ -20,11 +18,11 @@ Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session ev
 - `cargo build --workspace --all-targets --locked` — exit 0, `target/debug/waseemos.exe` (140,838,400 B)
 - `cargo build --release --locked --package waseemos-cli --bin waseemos` — exit 0, `target/release/waseemos.exe` (79,951,360 B, SHA-256 `0398b643c88875379c24ba5d4ae82436d86e6f21a361d9b9a595c96e3ee6e00b`), prints `waseemos 0.1.0`
 - Static musl release build on D:-drive WSL (`WaseemosTools`, bookworm specs, exact Dockerfile flags) — exit 0, static EXEC with no `INTERP` / no dynamic section, 63,636,096 B, SHA-256 `cdea05a1e6fbf232be8f003165b529e9476aa3b887b4fe1a378a03fe9bf1f69c`, prints `waseemos 0.1.0`
-- `gitleaks v8.30.1 git . --redact --log-opts=--all` — 0 findings across 24 commits
+- `gitleaks v8.30.1 git . --redact --log-opts=--all` — 0 findings; `actionlint v1.7.12 .github/workflows/*.yml` — exit 0
 - `python scripts/verify-docs.py`, unittest (10), Node UI tests (5), `python scripts/check-deps.py`, `git diff --check` — all exit 0
 - Cancelled-actor regression test: 40/40 repeated passes
 
-## Unverified / next step
+## Remaining open issues
 
-1. Push the follow-up fixes (`.dockerignore`, `Dockerfile`, `.gitleaks.toml`, `ci.yml`, docs) and confirm all hosted workflows pass on the new SHA.
-2. Hosted checks still pending after the push: Docker image build + `container-smoke.sh` + Trivy, macOS runner job (GitHub cancelled it before start in the first run), and the two-build reproducibility hash comparison. Local Docker Desktop install was skipped because it requires Administrator privileges.
+1. Diagnose the release-build nondeterminism (two independent `SOURCE_DATE_EPOCH=0` builds produced different SHA-256 hashes); local two-build byte-diff reproduction was stopped before the second build finished to avoid further waiting.
+2. macOS runner job remains cancelled by GitHub before start; retry when macOS hosted runner capacity/billing is available.
