@@ -9,7 +9,6 @@ use tokio::{
 use uuid::Uuid;
 use waseemos_types::WaseemError;
 
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_OUTPUT: usize = 128 * 1024;
 const MAX_MEMORY: &str = "256m";
 const MAX_CPUS: &str = "1.0";
@@ -60,41 +59,6 @@ impl Sandbox {
             timeout(Duration::from_secs(5), command.status()).await,
             Ok(Ok(status)) if status.success()
         )
-    }
-
-    /// Compatibility wrapper returning stdout only and treating a nonzero exit as an error.
-    pub async fn run_isolated(image: &str, cmd: &str) -> Result<String, WaseemError> {
-        Self::run_with_timeout(image, cmd, DEFAULT_TIMEOUT).await
-    }
-
-    /// Compatibility wrapper returning stdout only and treating a nonzero exit as an error.
-    pub async fn run_with_timeout(
-        image: &str,
-        cmd: &str,
-        execution_timeout: Duration,
-    ) -> Result<String, WaseemError> {
-        let output = Self::execute_with_timeout(image, cmd, execution_timeout, None).await?;
-        if output.exit_code != Some(0) {
-            return Err(WaseemError::Agent(format!(
-                "Sandbox command failed with status {:?}: {}{}",
-                output.exit_code,
-                output.stderr,
-                if output.stderr_truncated {
-                    "\n[stderr truncated]"
-                } else {
-                    ""
-                }
-            )));
-        }
-        Ok(format!(
-            "{}{}",
-            output.stdout,
-            if output.stdout_truncated {
-                "\n[stdout truncated]"
-            } else {
-                ""
-            }
-        ))
     }
 
     /// Run a command in an ephemeral container and optionally expose only one workspace.

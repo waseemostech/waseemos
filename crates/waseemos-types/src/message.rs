@@ -1,7 +1,6 @@
 //! Chat message types used across the agent, gateway, and providers.
 
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 /// Role of a message in a conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -167,11 +166,6 @@ impl ChatMessage {
             })
             .collect::<Vec<_>>()
             .join("")
-    }
-
-    /// Generate a unique message ID.
-    pub fn new_id() -> String {
-        Uuid::new_v4().to_string()
     }
 }
 

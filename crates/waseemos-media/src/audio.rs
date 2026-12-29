@@ -7,7 +7,6 @@
 
 use crate::process::{run_with_timeout, MediaBinaries, ProcessError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use thiserror::Error;
 
 /// Audio processing errors.
@@ -82,19 +81,6 @@ impl AudioFormat {
         matches!(self, Self::Flac | Self::Wav)
     }
 
-    /// Get typical bitrate in kbps.
-    pub fn typical_bitrate(&self) -> u32 {
-        match self {
-            Self::Mp3 => 192,
-            Self::Wav => 1411, // CD quality
-            Self::Ogg => 160,
-            Self::M4a => 256,
-            Self::Flac => 1000, // Variable, ~50% of WAV
-            Self::Webm => 128,
-            Self::Mp4 => 256,
-        }
-    }
-
     /// Parse a format name (case-insensitive) as used by tool inputs.
     pub fn from_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -152,19 +138,6 @@ impl AudioProcessingOptions {
             channels: 1,
             normalize: true,
             remove_silence: true,
-            trim_start: None,
-            trim_end: None,
-        }
-    }
-
-    /// Options for high quality audio.
-    pub fn high_quality() -> Self {
-        Self {
-            sample_rate: 48000,
-            bitrate: 320,
-            channels: 2,
-            normalize: false,
-            remove_silence: false,
             trim_start: None,
             trim_end: None,
         }
@@ -601,11 +574,6 @@ impl AudioInfo {
         let secs = (self.duration_secs % 60.0) as u64;
         format!("{:02}:{:02}", mins, secs)
     }
-}
-
-/// Default per-command timeout for direct callers that need a `Duration`.
-pub fn default_timeout() -> Duration {
-    Duration::from_secs(crate::process::DEFAULT_TIMEOUT_SECS)
 }
 
 #[cfg(test)]

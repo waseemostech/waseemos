@@ -11,5 +11,4 @@ description = "Shared message, tool, model, session, channel and error types for
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-uuid = { workspace = true }
 chrono = { workspace = true }

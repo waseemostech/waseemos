@@ -47,16 +47,6 @@ impl ModelId {
     pub fn is_openai(&self) -> bool {
         self.provider == "openai"
     }
-
-    /// Whether this is a Google model.
-    pub fn is_google(&self) -> bool {
-        self.provider == "google"
-    }
-
-    /// Whether this is a local Ollama model.
-    pub fn is_ollama(&self) -> bool {
-        self.provider == "ollama"
-    }
 }
 
 impl fmt::Display for ModelId {

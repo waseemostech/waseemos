@@ -1406,6 +1406,14 @@ mod tests {
         .await
         .expect("send was not queued");
         queued.abort();
+        // Awaiting the aborted task guarantees its future (and therefore the
+        // reply receiver) has been dropped before the actor is released, so
+        // the queued command is observably cancelled rather than racing the
+        // actor's `reply.is_closed()` check.
+        assert!(
+            queued.await.unwrap_err().is_cancelled(),
+            "queued send task must be cancelled"
+        );
         release.notify_one();
         first.await.unwrap().unwrap();
         tokio::time::timeout(Duration::from_secs(1), async {

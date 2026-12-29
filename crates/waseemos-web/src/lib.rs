@@ -9,9 +9,6 @@ use axum::{
 mod assets;
 pub mod canvas;
 pub use canvas::{CanvasHost, CanvasHostConfig, CanvasHostError};
-pub fn web_routes() -> Router {
-    web_routes_with_gate(tokio::sync::watch::channel(true).1)
-}
 pub fn web_routes_with_gate(gate: tokio::sync::watch::Receiver<bool>) -> Router {
     let asset_gate = gate.clone();
     Router::new()

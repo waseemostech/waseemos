@@ -185,6 +185,35 @@ class VerifyDocsTests(unittest.TestCase):
             self.assertTrue(any("verification-old.json" in error for error in errors))
             self.assertTrue(any("broken.json" in error for error in errors))
 
+    def test_workflow_actions_must_be_pinned_to_commit_shas(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflows = root / ".github/workflows"
+            workflows.mkdir(parents=True)
+            workflow = workflows / "ci.yml"
+            workflow.write_text(
+                "jobs:\n  test:\n    steps:\n"
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                "      - uses: ./local-action\n"
+                "      - uses: docker://alpine:3.20\n",
+                encoding="utf-8",
+            )
+            errors, count = verify_docs.check_workflow_action_pins(root)
+            self.assertEqual(errors, [])
+            self.assertEqual(count, 1)
+
+            workflow.write_text(
+                "jobs:\n  test:\n    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0\n",
+                encoding="utf-8",
+            )
+            errors, count = verify_docs.check_workflow_action_pins(root)
+            self.assertEqual(count, 2)
+            self.assertEqual(len(errors), 2)
+            self.assertTrue(any("actions/checkout@v4" in error for error in errors))
+            self.assertTrue(any("setup-python" in error for error in errors))
+
     def test_verification_references_must_resolve_after_move(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

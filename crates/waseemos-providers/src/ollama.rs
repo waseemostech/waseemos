@@ -89,13 +89,6 @@ impl OllamaProvider {
         }
         Ok(response.json::<Tags>().await.map_err(network_error)?.models)
     }
-    pub async fn check_model(&self) -> Result<bool, WaseemError> {
-        Ok(self
-            .list_models()
-            .await?
-            .iter()
-            .any(|m| m.name == self.model || m.name == format!("{}:latest", self.model)))
-    }
 }
 fn network_error(e: reqwest::Error) -> WaseemError {
     WaseemError::Provider {

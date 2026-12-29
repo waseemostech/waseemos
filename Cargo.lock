@@ -6737,7 +6737,6 @@ name = "waseemos-media"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "image",
  "reqwest 0.12.28",
  "serde",
@@ -6816,7 +6815,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
- "uuid",
 ]
 
 [[package]]

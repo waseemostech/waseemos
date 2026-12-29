@@ -186,18 +186,6 @@ impl CronJob {
         })
     }
 
-    /// Recompute `next_run` as the first occurrence strictly after `now`.
-    /// Disabled jobs and schedules that never occur have `next_run = None`.
-    pub fn update_next_run(&mut self) {
-        self.next_run = if self.enabled {
-            parse_schedule(&self.schedule)
-                .ok()
-                .and_then(|schedule| schedule.after(&Utc::now()).next())
-        } else {
-            None
-        };
-    }
-
     /// Check if the job is due to run now.
     pub fn is_due(&self, now: DateTime<Utc>) -> bool {
         if !self.enabled || self.trigger == JobTrigger::Event {

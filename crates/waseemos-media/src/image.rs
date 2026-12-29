@@ -1,9 +1,7 @@
 //! Image processing utilities.
 //!
-//! Provides thumbnail generation, format conversion, EXIF stripping,
-//! and base64 encoding for AI API transmission.
+//! Provides image loading, thumbnail generation and format conversion.
 
-use base64::Engine;
 use image::{DynamicImage, GenericImageView, ImageFormat as ImgFmt, ImageReader};
 use std::io::Cursor;
 use std::path::Path;
@@ -195,16 +193,6 @@ impl ImageProcessor {
         Ok(result)
     }
 
-    /// Convert image to base64 string.
-    pub async fn to_base64(
-        &self,
-        img: &DynamicImage,
-        format: ImageFormat,
-    ) -> Result<String, ImageError> {
-        let bytes = self.to_bytes(img, format).await?;
-        Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
-    }
-
     /// Convert image to bytes.
     pub async fn to_bytes(
         &self,
@@ -222,22 +210,6 @@ impl ImageProcessor {
         .map_err(|e| ImageError::Resize(format!("Task join error: {}", e)))??;
 
         Ok(result)
-    }
-
-    /// Strip EXIF metadata from an image (for privacy).
-    pub async fn strip_exif<P: AsRef<Path>>(&self, input: P, output: P) -> Result<(), ImageError> {
-        let input = input.as_ref().to_path_buf();
-        let output = output.as_ref().to_path_buf();
-
-        tokio::task::spawn_blocking(move || {
-            let img = ImageReader::open(&input)?.decode()?;
-            img.save(&output)?;
-            Ok::<_, ImageError>(())
-        })
-        .await
-        .map_err(|e| ImageError::Resize(format!("Task join error: {}", e)))??;
-
-        Ok(())
     }
 
     /// Get image dimensions.

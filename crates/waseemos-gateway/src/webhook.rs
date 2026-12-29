@@ -274,17 +274,6 @@ impl WebhookReceiver {
             .with_state(self.clone())
     }
 
-    pub async fn cleanup_expired_nonces(&self) {
-        if self.store.is_some() {
-            return;
-        }
-        let cutoff = current_timestamp().saturating_sub(self.config.replay_window_secs);
-        self.seen_nonces
-            .write()
-            .await
-            .retain(|_, timestamp| *timestamp > cutoff);
-    }
-
     async fn record_nonce(&self, nonce: &str) -> Result<bool, ProcessError> {
         let now = current_timestamp();
         if let Some(store) = &self.store {

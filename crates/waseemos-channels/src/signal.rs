@@ -10,7 +10,6 @@
 
 use crate::Channel;
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -102,91 +101,6 @@ impl Default for SignalChannelConfig {
             extra_env: Vec::new(),
         }
     }
-}
-
-/// Signal account information.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SignalAccount {
-    pub number: String,
-    pub device_id: Option<i32>,
-    pub username: Option<String>,
-    pub profile_name: Option<String>,
-}
-
-/// Signal message envelope.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignalMessage {
-    pub envelope: Envelope,
-}
-
-/// Signal envelope (container for messages).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Envelope {
-    pub source: Option<String>,
-    #[serde(rename = "sourceNumber")]
-    pub source_number: Option<String>,
-    #[serde(rename = "sourceUuid")]
-    pub source_uuid: Option<String>,
-    #[serde(rename = "sourceName")]
-    pub source_name: Option<String>,
-    #[serde(rename = "sourceDevice")]
-    pub source_device: Option<i32>,
-    pub timestamp: u64,
-    #[serde(rename = "serverTimestamp")]
-    pub server_timestamp: Option<u64>,
-    pub data_message: Option<DataMessage>,
-    pub sync_message: Option<SyncMessage>,
-    pub call_message: Option<Value>,
-    pub receipt_message: Option<Value>,
-    pub typing_message: Option<Value>,
-}
-
-/// Signal data message (text, attachments, etc.).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DataMessage {
-    pub timestamp: u64,
-    pub message: Option<String>,
-    pub expires_in_seconds: Option<i32>,
-    pub view_once: Option<bool>,
-    pub attachments: Vec<Attachment>,
-    pub quote: Option<Value>,
-    pub mentions: Option<Vec<Value>>,
-}
-
-/// Signal sync message (sent/delivered/read receipts).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SyncMessage {
-    #[serde(rename = "sentMessage")]
-    pub sent_message: Option<SentMessage>,
-}
-
-/// Sent message sync.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SentMessage {
-    pub timestamp: u64,
-    pub message: Option<String>,
-    pub destination: Option<String>,
-    #[serde(rename = "destinationNumber")]
-    pub destination_number: Option<String>,
-}
-
-/// Signal attachment.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Attachment {
-    pub content_type: String,
-    pub filename: Option<String>,
-    pub id: String,
-    pub size: Option<i64>,
-    pub width: Option<i32>,
-    pub height: Option<i32>,
-    pub voice_note: Option<bool>,
-    pub caption: Option<String>,
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
@@ -610,13 +524,6 @@ impl SignalChannel {
         } else {
             SignalState::Disconnected
         }
-    }
-    pub async fn check_cli_available() -> bool {
-        Command::new("signal-cli")
-            .arg("--version")
-            .output()
-            .await
-            .is_ok_and(|o| o.status.success())
     }
     pub async fn rpc(&self, method: &str, params: Value) -> Result<Value, WaseemError> {
         rpc_on(&self.inner, method, params, Duration::from_secs(60)).await

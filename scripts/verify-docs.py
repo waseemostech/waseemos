@@ -226,6 +226,32 @@ def check_channel_metadata(root: Path) -> list[str]:
     return errors
 
 
+def check_workflow_action_pins(root: Path) -> tuple[list[str], int]:
+    """Require every external GitHub Action to be pinned to a full commit SHA."""
+    errors: list[str] = []
+    workflows = root / ".github" / "workflows"
+    if not workflows.is_dir():
+        return errors, 0
+    uses_line = re.compile(r"^\s*-?\s*uses:\s*(.+?)\s*$")
+    pinned = re.compile(r"^['\"]?[^@\s'\"]+@[0-9a-f]{40}['\"]?\s+#\s+v?\d")
+    references = 0
+    for workflow in sorted(workflows.glob("*.yml")):
+        for number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), start=1):
+            match = uses_line.match(line)
+            if not match:
+                continue
+            value = match.group(1)
+            if value.startswith(("./", "docker://")):
+                continue
+            references += 1
+            if not pinned.match(value):
+                errors.append(
+                    f".github/workflows/{workflow.name}:{number}: action must be pinned to a full "
+                    f"commit SHA with a version comment: {value}"
+                )
+    return errors, references
+
+
 def check_verification_layout(root: Path) -> tuple[list[str], int]:
     """Keep evidence and provenance JSON organized and parseable."""
     errors: list[str] = []
@@ -319,8 +345,10 @@ def verify(root: Path) -> tuple[list[str], dict[str, int]]:
     errors, links = check_links(root)
     methods, method_errors = parse_live_methods(root)
     backlog_errors, open_items = check_backlog(root)
+    action_errors, actions = check_workflow_action_pins(root)
     errors.extend(method_errors)
     errors.extend(backlog_errors)
+    errors.extend(action_errors)
     errors.extend(check_compose_image_pins(root))
     errors.extend(check_agent_defaults(root))
     errors.extend(check_web_asset_allowlist(root))
@@ -328,7 +356,7 @@ def verify(root: Path) -> tuple[list[str], dict[str, int]]:
     verification_errors, evidence_files = check_verification_layout(root)
     errors.extend(verification_errors)
     errors.extend(check_verification_references(root))
-    return errors, {"documents": len(markdown_files(root)), "links": links, "methods": len(methods), "open_items": open_items, "evidence_files": evidence_files}
+    return errors, {"documents": len(markdown_files(root)), "links": links, "methods": len(methods), "open_items": open_items, "evidence_files": evidence_files, "actions": actions}
 
 
 def main() -> int:
@@ -343,6 +371,7 @@ def main() -> int:
         "Documentation verification passed: "
         f"{counts['documents']} files, {counts['links']} relative links, "
         f"{counts['methods']} live WS methods, {counts['open_items']} open backlog items, "
+        f"{counts['actions']} pinned workflow actions, "
         f"{counts['evidence_files']} organized JSON evidence files."
     )
     return 0

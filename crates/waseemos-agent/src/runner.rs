@@ -120,11 +120,6 @@ impl AgentRunner {
         &self.session
     }
 
-    /// Get mutable session state.
-    pub fn session_mut(&mut self) -> &mut SessionState {
-        &mut self.session
-    }
-
     /// Run the agent loop.
     pub async fn run(
         &mut self,

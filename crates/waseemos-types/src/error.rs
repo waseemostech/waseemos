@@ -115,9 +115,6 @@ pub enum WaseemError {
     Other(String),
 }
 
-/// Convenience type alias for Results throughout WaseemOS.
-pub type WaseemResult<T> = Result<T, WaseemError>;
-
 impl WaseemError {
     /// Stable operational category without embedding potentially private details.
     pub fn category(&self) -> &'static str {

@@ -1,2 +1,12 @@
 [build]
 jobs = 1
+
+# The debug `waseemos` executable exceeds ld64's 16 MiB compact-unwind table
+# limit on macOS, which emits a linker warning on every build. Disabling
+# compact-unwind encoding keeps the real DWARF unwind tables (`__eh_frame`)
+# and makes macOS builds warning-free without touching Linux or Windows.
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-no_compact_unwind"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-no_compact_unwind"]

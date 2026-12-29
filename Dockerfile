@@ -17,11 +17,13 @@ COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos \
+    RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static" cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos \
     && cp /build/target/x86_64-unknown-linux-musl/release/waseemos /usr/local/bin/waseemos
 RUN readelf -l /usr/local/bin/waseemos > /tmp/waseemos-program-headers \
     && if grep -q 'Requesting program interpreter' /tmp/waseemos-program-headers; then cat /tmp/waseemos-program-headers; exit 1; fi \
-    && rm /tmp/waseemos-program-headers
+    && readelf -d /usr/local/bin/waseemos > /tmp/waseemos-dynamic-section \
+    && if grep -q 'NEEDED' /tmp/waseemos-dynamic-section; then cat /tmp/waseemos-dynamic-section; exit 1; fi \
+    && rm /tmp/waseemos-program-headers /tmp/waseemos-dynamic-section
 
 COPY configs/container.json configs/container.json
 

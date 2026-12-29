@@ -81,11 +81,3 @@ pub fn init(verbose: bool, format: LogFormat) {
             .try_init();
     }
 }
-
-pub fn init_default() {
-    init(false, LogFormat::Pretty);
-}
-
-pub fn init_verbose() {
-    init(true, LogFormat::Pretty);
-}

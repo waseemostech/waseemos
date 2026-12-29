@@ -609,17 +609,6 @@ impl TranscriptionService {
     ) -> Result<TranscriptionResponse, TranscriptionError> {
         self.send(audio_path.as_ref(), RequestMode::Translate).await
     }
-
-    /// Check if the API is accessible.
-    pub async fn health_check(&self) -> Result<bool, TranscriptionError> {
-        let response = self
-            .client
-            .get(self.endpoint("models"))
-            .header("Authorization", format!("Bearer {}", self.config.api_key))
-            .send()
-            .await?;
-        Ok(response.status().is_success())
-    }
 }
 
 async fn read_body_limited(

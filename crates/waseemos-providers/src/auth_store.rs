@@ -60,10 +60,6 @@ impl AuthStore {
         self.data.profiles.get(name)
     }
 
-    pub fn set_profile(&mut self, name: String, profile: AuthProfile) {
-        self.data.profiles.insert(name, profile);
-    }
-
     pub fn default_profile(&self) -> Option<&AuthProfile> {
         self.data
             .default_profile

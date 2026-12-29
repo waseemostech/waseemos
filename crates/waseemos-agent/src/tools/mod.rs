@@ -85,11 +85,6 @@ impl ToolRegistry {
         }
     }
 
-    /// Return a registry initialized with all default tools.
-    pub fn default_tools() -> Result<Self, WaseemError> {
-        Self::for_workspace(&waseemos_config::paths::default_workspace(), true)
-    }
-
     pub fn for_workspace(
         workspace: &std::path::Path,
         browser_enabled: bool,

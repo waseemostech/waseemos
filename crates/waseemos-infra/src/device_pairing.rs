@@ -82,20 +82,6 @@ impl PairingManager {
         pending.remove(code);
         Ok(request)
     }
-    /// Validate a pairing code.
-    pub async fn validate_code(&self, code: &str) -> Result<PairingRequest, WaseemError> {
-        let mut pending = self.pending.lock().await;
-
-        if let Some(request) = pending.remove(code) {
-            if request.expires_at > Utc::now() {
-                Ok(request)
-            } else {
-                Err(WaseemError::Unauthorized("Pairing code expired".into()))
-            }
-        } else {
-            Err(WaseemError::Unauthorized("Invalid pairing code".into()))
-        }
-    }
 }
 
 impl Default for PairingManager {

@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "verification_id": "ci-fixes-2026-12-29",
+  "date": "2026-12-29",
+  "scope": "Root-cause analysis and logical fixes for GitHub Actions failures/warnings, static musl container link, flaky cancellation test, macOS linker warning, dead-code cleanup, and workflow action SHA pinning.",
+  "environment": {
+    "os": "Windows (native) + WSL Ubuntu 24.04 (Linux musl reproduction)",
+    "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+    "docker_available": false,
+    "github_repository": "waseemostech/waseemos"
+  },
+  "github_actions_findings": {
+    "latest_runs": [
+      {"run_id": 52073471381, "workflow": "Secret protection", "head_sha": "58e13d2", "conclusion": "failure"},
+      {"run_id": 52073471374, "workflow": "Rust quality", "head_sha": "58e13d2", "conclusion": "failure"},
+      {"run_id": 52073471354, "workflow": "Container and security", "head_sha": "58e13d2", "conclusion": "failure"}
+    ],
+    "blocker_root_cause": "All jobs in the latest runs failed in under 10 seconds without starting: check-run annotation 'The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings'. This is a GitHub account billing/spending-limit gate, not a code defect; it cannot be resolved by repository changes.",
+    "last_executed_run": {
+      "run_id": 52028263984,
+      "head_sha": "5699233",
+      "audit_job": "success (3 allowed unmaintained-crate warnings: chrono, paste, proc-macro-error2)",
+      "workspace_jobs": "failure (all 3 OSes: crates/waseemos-gateway/tests/shutdown.rs:109 assertion; fixed later in commit 58e13d2)",
+      "container_job": "failure (readelf gate: ELF DYN with PT_INTERP /lib/ld-musl-x86_64.so.1)",
+      "secrets_job": "success (18 commits scanned, no leaks found)",
+      "warnings": [
+        "Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/setup-python@v5, actions/upload-artifact@v4.",
+        "macOS linker: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table (waseemos-cli bin waseemos generated 1 warning)."
+      ]
+    }
+  },
+  "root_causes_and_fixes": [
+    {
+      "id": "container-static-musl",
+      "root_cause": "Rust 1.99 links x86_64-unknown-linux-musl with crt-static as static PIE (-static-pie + rcrt1.o). Debian bookworm's musl-gcc.specs (musl 1.2.3-1) has no static-pie rule and unconditionally adds '-dynamic-linker /lib/ld-musl-x86_64.so.1', so the final binary was a dynamically linked PIE with PT_INTERP. Reproduced in WSL with the exact bookworm musl-dev specs file.",
+      "fix": "Dockerfile RUSTFLAGS now includes '-C relocation-model=static', which makes rustc emit self-contained crt1.o and -static (static EXEC, no interpreter) on both bookworm and newer musl specs. The readelf gate now rejects both 'Requesting program interpreter' and 'NEEDED' dynamic entries.",
+      "empirical_proof": "Minimal cargo project linked with the exact Debian bookworm musl-gcc.specs in WSL: without relocation-model=static -> [Requesting program interpreter: /lib/ld-musl-x86_64.so.1], Type: DYN (matches the Docker CI failure); with -C relocation-model=static -> NO_INTERP, Type: EXEC, statically linked, on both bookworm and Ubuntu 24.04 musl specs. Full final-source workspace release musl build completed on a D:-drive WSL toolchain (WaseemosTools, Debian bookworm musl-gcc specs): exit 0; ELF 64-bit LSB executable, statically linked, stripped; 8 program headers with no INTERP; readelf -d reports 'There is no dynamic section in this file'; binary executes 'waseemos 0.1.0'; 63,636,096 bytes, SHA-256 cdea05a1e6fbf232be8f003165b529e9476aa3b887b4fe1a378a03fe9bf1f69c."
+    },
+    {
+      "id": "flaky-channel-actor-test",
+      "root_cause": "manager::tests::cancelled_queued_send_is_not_dispatched_after_the_actor_unblocks called queued.abort() then immediately release.notify_one(). On LIFO run-queue wake order, the actor could dequeue the command before the aborted future dropped its oneshot reply receiver, so reply.is_closed() was false and the actor dispatched a second send.",
+      "fix": "Test now awaits queued.await.unwrap_err().is_cancelled() before releasing the actor, guaranteeing the receiver is closed before the actor's reply.is_closed() check.",
+      "empirical_proof": "40/40 repeated executions of the fixed test passed."
+    },
+    {
+      "id": "workflow-warnings-and-cost",
+      "root_cause": "Floating action major tags targeted the deprecated Node 20 runtime; static checks were duplicated across the 3-OS matrix; Gitleaks job was duplicated between container.yml and secrets.yml; cargo builds were uncached.",
+      "fix": "All 13 workflow action references pinned to verified full commit SHAs of Node 24 releases with version comments; single Ubuntu 'static' job (now also runs scripts/check-deps.py); Swatinem/rust-cache on matrix; duplicate Gitleaks job removed from container.yml; path filters widened for rust-toolchain.toml, .cargo/** and verification/**; scripts/verify-docs.py enforces SHA pinning via check_workflow_action_pins with a unit test."
+    },
+    {
+      "id": "macos-compact-unwind-warning",
+      "root_cause": "Debug waseemos executable exceeds ld64's 16 MiB compact-unwind table limit on macOS.",
+      "fix": ".cargo/config.toml adds target-specific -C link-arg=-Wl,-no_compact_unwind for x86_64-apple-darwin and aarch64-apple-darwin, retaining real DWARF unwind tables."
+    },
+    {
+      "id": "dead-code-cleanup",
+      "root_cause": "32+ public functions/types with zero references anywhere in the workspace plus 2 orphaned crate dependencies (base64 in waseemos-media, uuid in waseemos-types) and stale docs.",
+      "fix": "Removed unreferenced Sandbox compatibility wrappers, unused media/provider/channel/gateway/types/config/web helpers, legacy Signal envelope structs, and orphan dependencies; Cargo.lock refreshed (2 dependency entries removed); docs synced."
+    }
+  ],
+  "checks": [
+    {"command": "cargo fmt --all -- --check", "status": "passed"},
+    {"command": "cargo check --workspace --all-targets --locked", "status": "passed", "exit_code": 0},
+    {"command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings", "status": "passed", "exit_code": 0, "warnings": 0},
+    {"command": "cargo test --workspace --all-targets --locked", "status": "passed", "exit_code": 0, "suites": 63, "passed": 419, "failed": 0, "ignored": 7},
+    {"command": "cargo build --workspace --all-targets --locked", "status": "passed", "exit_code": 0, "artifact": "target/debug/waseemos.exe", "bytes": 140838400, "sha256": "843b3a869eac2ba6627ee3b9d50db34eeb5f4e610defd850d5032cf44ea59f43"},
+    {"command": "cargo build --release --locked --package waseemos-cli --bin waseemos (Windows)", "status": "passed", "exit_code": 0, "artifact": "target/release/waseemos.exe", "bytes": 79951360, "sha256": "0398b643c88875379c24ba5d4ae82436d86e6f21a361d9b9a595c96e3ee6e00b", "version_output": "waseemos 0.1.0"},
+    {"command": "cargo build --release --locked --target x86_64-unknown-linux-musl --package waseemos-cli --bin waseemos (D: WSL WaseemosTools, Debian bookworm musl-gcc specs, RUSTFLAGS=-C target-feature=+crt-static -C relocation-model=static)", "status": "passed", "exit_code": 0, "artifact": "ELF 64-bit LSB executable, statically linked, stripped", "bytes": 63636096, "sha256": "cdea05a1e6fbf232be8f003165b529e9476aa3b887b4fe1a378a03fe9bf1f69c", "readelf_l": "no INTERP; 8 program headers", "readelf_d": "There is no dynamic section in this file.", "version_output": "waseemos 0.1.0"},
+    {"command": "cargo test -p waseemos-channels --lib --locked (40 repeats of cancelled_queued_send_is_not_dispatched_after_the_actor_unblocks)", "status": "passed", "repeat_passes": 40, "repeat_failures": 0},
+    {"command": "python scripts/verify-docs.py", "status": "passed", "pinned_workflow_actions": 13},
+    {"command": "python -m unittest discover -s scripts/tests -v", "status": "passed", "tests": 10, "failures": 0},
+    {"command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs", "status": "passed", "tests": 5, "failures": 0},
+    {"command": "python scripts/check-deps.py", "status": "passed", "unused_dependency_findings": 0}
+  ],
+  "limitations": [
+    "GitHub Billing & plans must be cleared by the owner before hosted Actions jobs can start; this is not fixable in the repository.",
+    "Docker is not available on this host (and installing Docker Desktop requires Administrator privileges not held by this session), so the full container image build, scripts/container-smoke.sh and Trivy image scan remain unverified locally. The equivalent Dockerfile static-musl compile and readelf gates were verified on a D:-drive WSL toolchain using the exact Debian bookworm musl-gcc specs.",
+    "Hosted CI runs (including the reproducibility job and macOS/Ubuntu matrix) remain unverified until GitHub billing is cleared.",
+    "Three unmaintained-crate cargo audit warnings (chrono, paste, proc-macro-error2) have no fixed upstream upgrade and are allowed warnings; proc-macro-error2 is additionally patched locally to fix the Rust 1.99 future-incompat error."
+  ],
+  "source_sha256": {
+    ".github/workflows/ci.yml": "190c1152140231bf9e622488cb9ce9a1331c9bee4fd0089e3b4572158163e763",
+    ".github/workflows/container.yml": "2c461e0b9302ef68b3a1746b56e4e514784aa957127ead30e10933c31d6bdcb9",
+    ".github/workflows/secrets.yml": "e3295e4b199e61a6d50d200390f417e1e8cd0482662c221c1c5a72314999a5d3",
+    "Dockerfile": "94fe962092a49ccbe826a694dbd26825f6281701d7ce0e985ac4358891a896f7",
+    ".cargo/config.toml": "ba6466f09a9978406c26b9805c10c608ae7a965d5bda8f813a13b6efc5cbfa4c",
+    "scripts/verify-docs.py": "7a71c2375b374756555d7ae144bcd650567d085adc7ecff3966d2a98a81804ac",
+    "scripts/tests/test_verify_docs.py": "f002bb2029205ce6cad5190a4272c6747e7d5ba643fd5d6bc4d654f00a72dd84",
+    "crates/waseemos-channels/src/manager.rs": "dada53f7c5361b91b0a1d024e7b6d627d73040fb818807423962978f99d36304",
+    "crates/waseemos-agent/src/sandbox.rs": "94f8b22deef854d65e12611db5a3a69ce6ef428e47440ecdf9bfab8f0153b716",
+    "Cargo.lock": "87b6fe462176c71f4f44fcd0fe0dbd1e73edc88eb85d6591684239a4282d67de"
+  }
+}

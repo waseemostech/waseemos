@@ -658,14 +658,6 @@ impl RpcFailure {
         Self::new(id, ErrorCode::Busy, message)
     }
 
-    pub fn request_failed(id: Value, message: impl Into<String>) -> Self {
-        Self::new(id, ErrorCode::RequestFailed, message)
-    }
-
-    pub fn agent_failed(id: Value, message: impl Into<String>) -> Self {
-        Self::new(id, ErrorCode::AgentFailed, message)
-    }
-
     pub fn id(&self) -> &Value {
         &self.id
     }

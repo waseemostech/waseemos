@@ -153,11 +153,6 @@ impl CanvasHost {
         }
         self.port = 0;
     }
-    pub async fn start_default() -> Result<(Self, u16), CanvasHostError> {
-        let mut host = Self::new(CanvasHostConfig::default()).await?;
-        let port = host.start().await?;
-        Ok((host, port))
-    }
 }
 impl Drop for CanvasHost {
     fn drop(&mut self) {

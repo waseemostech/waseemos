@@ -54,30 +54,3 @@ pub async fn probe_tool_version(program: &str) -> Result<String, ProcessError> {
     }
     Ok(line)
 }
-
-/// Unified media processor for all content types.
-#[derive(Debug, Clone)]
-pub struct MediaProcessor;
-
-impl MediaProcessor {
-    /// Create a new media processor.
-    pub fn new() -> Self {
-        Self
-    }
-
-    /// Check if FFmpeg is available on the system (real `ffmpeg -version`).
-    pub async fn check_ffmpeg() -> bool {
-        probe_tool_version("ffmpeg").await.is_ok()
-    }
-
-    /// Get FFmpeg version if available.
-    pub async fn ffmpeg_version() -> Option<String> {
-        probe_tool_version("ffmpeg").await.ok()
-    }
-}
-
-impl Default for MediaProcessor {
-    fn default() -> Self {
-        Self::new()
-    }
-}

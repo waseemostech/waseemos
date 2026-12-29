@@ -216,18 +216,6 @@ impl IMessageChannel {
             .unwrap_or_default()
             .join("Library/Messages/chat.db")
     }
-    pub async fn check_permissions() -> Result<bool, WaseemError> {
-        let path = Self::database_path();
-        tokio::task::spawn_blocking(move || {
-            Ok(rusqlite::Connection::open_with_flags(
-                path,
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )
-            .is_ok())
-        })
-        .await
-        .map_err(|e| WaseemError::channel("imessage", e.to_string()))?
-    }
     async fn send_via_applescript(target: &str, message: &str) -> Result<(), WaseemError> {
         let is_group = is_group_target(target);
         let args = build_applescript_args(target, message, is_group);

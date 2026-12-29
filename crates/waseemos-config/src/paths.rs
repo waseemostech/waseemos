@@ -63,29 +63,9 @@ fn resolve_config_path(home: &Path) -> PathBuf {
     preferred
 }
 
-/// Path to the credentials directory.
-pub fn credentials_dir() -> PathBuf {
-    waseemos_home().join("credentials")
-}
-
-/// Path to the sessions directory.
-pub fn sessions_dir() -> PathBuf {
-    waseemos_home().join("sessions")
-}
-
 /// Path to the auth profiles file.
 pub fn auth_profiles_path() -> PathBuf {
     waseemos_home().join("auth-profiles.json")
-}
-
-/// Path to the models config.
-pub fn models_config_path() -> PathBuf {
-    waseemos_home().join("models.json")
-}
-
-/// Path to the gateway lock file.
-pub fn gateway_lock_path() -> PathBuf {
-    waseemos_home().join("gateway.lock")
 }
 
 /// Path to the default workspace directory.
@@ -93,22 +73,6 @@ pub fn default_workspace() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("waseem")
-}
-
-/// Ensure a directory exists, creating it if necessary.
-pub fn ensure_dir(path: &Path) -> std::io::Result<()> {
-    if !path.exists() {
-        std::fs::create_dir_all(path)?;
-    }
-    Ok(())
-}
-
-/// Ensure the WaseemOS home directory structure exists.
-pub fn ensure_home_dirs() -> std::io::Result<()> {
-    ensure_dir(&waseemos_home())?;
-    ensure_dir(&credentials_dir())?;
-    ensure_dir(&sessions_dir())?;
-    Ok(())
 }
 
 pub mod dirs {
