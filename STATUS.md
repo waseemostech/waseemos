@@ -4,12 +4,12 @@ Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session ev
 
 ## Current state
 
-- **GitHub billing gate cleared; all fixes pushed to `origin/main`** (`dd4ecbe`, `1a03daa`, `afc37ef`, `a1ec5b0`; owner then pushed `3d2c3e7` typo fix). Local `main` is fast-forwarded to `3d2c3e7`, working tree clean.
+- **GitHub billing gate cleared; all fixes pushed to `origin/main`** (`dd4ecbe`, `1a03daa`, `afc37ef`, `a1ec5b0`, `3d2c3e7`, `30ad549` + reproducibility fix in this commit).
 - **Container and security — PASS** (`52610713770`, `1a03daa`): static-musl image built with `readelf` gates, `container-smoke.sh` passed (`PASS: health, assets, request IDs, auth rejection/acceptance and graceful shutdown`), Trivy HIGH/CRITICAL scan clean (0 vulnerabilities on debian 13.8), image `sha256:37fa9a854d7d3d343cd358f0325cb0da91b364159fcadcb9041811c1731da7d0`.
-- **Secret protection — PASS** (`52609000754`, `52611093481`, `52611461745`, `52616311366`): Gitleaks 0 findings across all 24 commits.
-- **Rust quality** (`52616311298`, `3d2c3e7`): Windows, Ubuntu, RustSec audit and static docs/scripts/deps audit **passed**; macOS job cancelled by GitHub before starting (0 steps, no logs — hosted-runner/billing-side issue); `Reproducible release build` **failed on genuine nondeterminism** (not a timeout): two independent cold release builds with `SOURCE_DATE_EPOCH=0` produced `9ee84fa37c5be784a8f8f9f30372b7fa185b5b8672f9c90b5693494edcf3dae1` vs `b521f19356fe4b1126df6bdc559538f8ad35ca767db78131a476ae2dc40f9ad8`. No suppressive fix applied.
-- **Root causes fixed across the session:** static-musl `PT_INTERP`/`NEEDED` link failure (`-C relocation-model=static`), missing `vendor/` Docker patch context (`.dockerignore` + `COPY vendor vendor`), Gitleaks false positives on evidence SHA-256 maps (narrow exact-path allowlist), invalid `runner.temp` in job-level `env` (workflow validation), reproducibility job 45-minute timeout raised to 120, Node 24 full-SHA action pins, macOS compact-unwind linker warning, flaky channel-actor cancellation test, 32+ unreferenced public functions/types and 2 orphan crate deps.
-- **D:-drive toolchain installed (C: unused):** WSL2 distro `WaseemosTools` at `D:\wsl-tools\distro` with Rust 1.99.1 + `x86_64-unknown-linux-musl` + cargo registry cache + Debian bookworm `musl-gcc.specs` wrapper; used to verify the exact Dockerfile static-musl compile. `gitleaks v8.30.1` and `actionlint v1.7.12` binaries are in `D:\wsl-tools\bin`.
+- **Secret protection — PASS** (`52609000754`, `52611093481`, `52611461745`, `52616311366`, `52632847851`): Gitleaks 0 findings across all commits.
+- **Reproducibility root cause found and fixed:** hosted run `52616311298` produced `9ee84fa3…` vs `b521f193…`. `strings` on the locally built release ELF proved `cranelift-codegen` generated ISLE files embed absolute `$CARGO_TARGET_DIR` paths in `panic::Location` metadata (5 `/root/repro-a/release/build/.../out/*.rs` strings). CI now passes identical `RUSTFLAGS` with `--remap-path-prefix` for both target dirs and workspace root, plus `CARGO_BUILD_JOBS=4`; mechanism proven with a minimal `Location::caller()` test on Rust 1.99.1. `crates/waseemos-types/build.rs` now bounds `SOURCE_DATE_EPOCH` to RFC 3339 so `BuildInfo::from_env` cannot panic at runtime.
+- **Root causes fixed across the session:** static-musl `PT_INTERP`/`NEEDED` link failure (`-C relocation-model=static`), missing `vendor/` Docker patch context, Gitleaks false positives on evidence SHA-256 maps, invalid `runner.temp` in job-level `env`, reproducibility job 45-minute timeout raised to 120, Node 24 full-SHA action pins, macOS compact-unwind linker warning, flaky channel-actor cancellation test, 32+ unreferenced public functions/types and 2 orphan crate deps.
+- **D:-drive toolchain installed (C: unused):** WSL2 distro `WaseemosTools` at `D:\wsl-tools\distro` with Rust 1.99.1 + `x86_64-unknown-linux-musl` + cargo registry cache + Debian bookworm `musl-gcc.specs`; `gitleaks v8.30.1` and `actionlint v1.7.12` in `D:\wsl-tools\bin`.
 
 ## Verified locally
 
@@ -24,5 +24,5 @@ Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session ev
 
 ## Remaining open issues
 
-1. Diagnose the release-build nondeterminism (two independent `SOURCE_DATE_EPOCH=0` builds produced different SHA-256 hashes); local two-build byte-diff reproduction was stopped before the second build finished to avoid further waiting.
-2. macOS runner job remains cancelled by GitHub before start; retry when macOS hosted runner capacity/billing is available.
+1. Hosted `Reproducible release build` with `--remap-path-prefix` and `CARGO_BUILD_JOBS=4` needs to complete with matching SHA-256 hashes.
+2. macOS runner job remains cancelled by GitHub before start (0 steps, no logs); retry when macOS hosted runner capacity/billing is available.

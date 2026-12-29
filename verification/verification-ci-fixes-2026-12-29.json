@@ -124,6 +124,12 @@
       "root_cause": "The reproducibility job used \"${{ runner.temp }}\" in job-level env; GitHub allows only github, inputs, matrix, needs, secrets, strategy and vars contexts there, so ci.yml failed workflow validation with 0 jobs (run named \".github/workflows/ci.yml\").",
       "fix": "Removed the job-level env and rust-cache step from reproducibility; kept timeout-minutes: 120 so both independent cold release builds can complete. Validated all workflows with actionlint v1.7.12 (exit 0).",
       "empirical_proof": "actionlint v1.7.12 on pushed ci.yml reported: context \"runner\" is not allowed here; on fixed ci.yml and all workflows exit 0."
+    },
+    {
+      "id": "release-absolute-path-nondeterminism",
+      "root_cause": "Two independent cold release builds with SOURCE_DATE_EPOCH=0 produced different SHA-256 hashes. strings on the locally built release ELF showed five absolute $CARGO_TARGET_DIR paths embedded by cranelift-codegen generated ISLE files via panic::Location metadata (/root/repro-a/release/build/cranelift-codegen-.../out/*.rs), which differ between target dirs.",
+      "fix": "ci.yml reproducibility job now uses identical RUSTFLAGS for both builds: --remap-path-prefix=<first>=/repro-target --remap-path-prefix=<second>=/repro-target --remap-path-prefix=<workspace>=/src; also sets CARGO_BUILD_JOBS=4 (config.toml defaults to jobs=1). crates/waseemos-types/build.rs bounds SOURCE_DATE_EPOCH to 253402300799 (RFC 3339 year 9999) so BuildInfo::from_env cannot panic at runtime.",
+      "empirical_proof": "Rust 1.99.1 minimal include! + Location::caller() test: without remap embeds /root/repro-a/release/build/gen/out/inc.rs; with --remap-path-prefix=/root/repro-a=/repro-target embeds /repro-target/release/build/gen/out/inc.rs."
     }
   ],
   "checks": [
@@ -220,7 +226,7 @@
     }
   ],
   "limitations": [
-    "Reproducible release build is genuinely failing (hash mismatch above); diagnosing the exact nondeterministic bytes requires a second full local release build (~40 min). No suppressive fix was applied.",
+    "Hosted reproducible release build with the --remap-path-prefix fix is pending confirmation of matching SHA-256 hashes.",
     "GitHub cancelled the macOS matrix job before start (0 steps, no logs) in three consecutive Rust quality runs; hosted-runner/billing-side issue, not a code or workflow syntax failure.",
     "Three unmaintained-crate cargo audit warnings (chrono, paste, proc-macro-error2) have no fixed upstream upgrade and are allowed warnings."
   ],

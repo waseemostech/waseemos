@@ -12,6 +12,12 @@ fn main() {
         Err(env::VarError::NotPresent) => 0,
         Err(error) => panic!("Unable to read SOURCE_DATE_EPOCH: {error}"),
     };
+    // BuildInfo::from_env renders this as RFC 3339 via chrono; values beyond
+    // year 9999 would panic at runtime instead of failing the build clearly.
+    assert!(
+        seconds <= 253_402_300_799,
+        "SOURCE_DATE_EPOCH must not exceed 9999-12-31T23:59:59Z"
+    );
     println!("cargo:rustc-env=WASEEM_BUILD_SECONDS={seconds}");
     let rustc = env::var_os("RUSTC").expect("Cargo provides RUSTC");
     let output = Command::new(rustc)
