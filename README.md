@@ -2,7 +2,7 @@
 
 <p align="center"><img src="crates/waseemos-web/assets/logo.svg" alt="WaseemOS" width="360"></p>
 
-**WaseemOS** is a self-hosted personal AI assistant and operator gateway written in Rust — one authenticated binary combining a native terminal UI (`waseemos tui`), an embedded browser workspace, streaming multi-provider agent/tool orchestration, durable crash-safe sessions, persistent cron automation, HMAC webhooks, and 7 wired messaging channel adapters. It runs strictly local-first (no Node.js runtime, no bundled model weights, no fake stubs): every capability validates real prerequisites, isolates external/untrusted work behind explicit trust boundaries, and reports missing dependencies honestly.
+**WaseemOS** is a self-hosted personal AI Os Platforme and operator gateway written in Rust — one authenticated binary combining a native terminal UI (`waseemos tui`), an embedded browser workspace, streaming multi-provider agent/tool orchestration, durable crash-safe sessions, persistent cron automation, HMAC webhooks, and 7 wired messaging channel adapters. It runs strictly local-first (no Node.js runtime, no bundled model weights, no fake stubs): every capability validates real prerequisites, isolates external/untrusted work behind explicit trust boundaries, and reports missing dependencies honestly.
 
 ### At a glance
 
