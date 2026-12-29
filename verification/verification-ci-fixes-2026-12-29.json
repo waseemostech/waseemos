@@ -118,6 +118,12 @@
       "id": "reproducibility-job-timeout",
       "root_cause": "Two independent cold release builds on a 2-core ubuntu-latest runner exceeded the 45-minute job timeout while compiling dependencies of the first build.",
       "fix": "ci.yml reproducibility job timeout-minutes raised to 120 and Swatinem/rust-cache added for the first independent target dir."
+    },
+    {
+      "id": "ci-runner-context-in-job-env",
+      "root_cause": "The reproducibility job used \"${{ runner.temp }}\" in job-level env; GitHub allows only github, inputs, matrix, needs, secrets, strategy and vars contexts there, so ci.yml failed workflow validation with 0 jobs (run named \".github/workflows/ci.yml\").",
+      "fix": "Removed the job-level env and rust-cache step from reproducibility; kept timeout-minutes: 120 so both independent cold release builds can complete. Validated all workflows with actionlint v1.7.12 (exit 0).",
+      "empirical_proof": "actionlint v1.7.12 on pushed ci.yml reported: context \"runner\" is not allowed here; on fixed ci.yml and all workflows exit 0."
     }
   ],
   "checks": [
@@ -206,6 +212,11 @@
       "status": "passed",
       "commits": 24,
       "findings": 0
+    },
+    {
+      "command": "actionlint v1.7.12 .github/workflows/*.yml",
+      "status": "passed",
+      "exit_code": 0
     }
   ],
   "limitations": [
