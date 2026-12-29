@@ -6,7 +6,7 @@ on:
     paths: ['Cargo.*', 'LICENSE', 'crates/**', 'configs/container.json', 'Dockerfile', '.dockerignore', 'compose*.yaml', 'scripts/**', '.gitleaks.toml', 'rust*.toml', '.cargo/**', '.github/workflows/container.yml']
   workflow_dispatch:
 concurrency:
-  group: containers-${{ github.ref }}
+  group: containers-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read

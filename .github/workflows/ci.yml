@@ -6,7 +6,9 @@ on:
     paths: ['Cargo.*', 'LICENSE', 'crates/**', 'plugins/**', '.cargo/**', 'rust*.toml', 'clippy.toml', 'scripts/**', 'README.md', 'ARCHITECTURE.md', 'WORK.md', 'docs/**', 'verification/**', 'Dockerfile', 'compose*.yaml', '.github/workflows/ci.yml']
   workflow_dispatch:
 concurrency:
-  group: rust-${{ github.ref }}
+  # Scope to the commit so a stale re-queued run for an older SHA cannot cancel
+  # active jobs for a newer commit through cancel-in-progress.
+  group: rust-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
