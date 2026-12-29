@@ -1,0 +1,26 @@
+flowchart LR
+  Client[CLI / TUI / Web] -->|authenticated RPC| Gateway[Gateway]
+  Gateway --> Catalog[Read-only slot catalog]
+  Gateway --> Trust[SQLite trust and exact grants]
+  Gateway --> Store[Immutable content-addressed package store]
+  Gateway --> Host[One-shot bounded WASI host]
+  CLI[CLI package commands] --> Trust
+  CLI --> Store
+  CLI --> Host
+  Gateway --> Channels[Existing typed channel manager]
+  Gateway --> Agent[Agent and tool runtime]
+  Agent --> Providers[Provider factory]
+  Agent --> Tools[Registered tools]
+
+  subgraph Deferred[Deferred lifecycle capabilities]
+    Bindings[Mutable slot bindings]
+    Lifecycle[Persistent start / stop / health]
+    Broker[Credential and service broker]
+    Journal[Crash recovery and lifecycle journal]
+    Upgrade[Upgrade and rollback]
+  end
+
+  classDef current fill:#e7f4e4,stroke:#2f7d32,color:#173d1a;
+  classDef deferred fill:#fff2cc,stroke:#a87500,color:#3d2b00;
+  class Client,Gateway,Catalog,Trust,Store,Host,CLI,Channels,Agent,Providers,Tools current;
+  class Bindings,Lifecycle,Broker,Journal,Upgrade deferred;

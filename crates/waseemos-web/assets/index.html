@@ -75,6 +75,11 @@
               /></svg
             ><span>Plugins</span>
           </button>
+          <button data-view="adapters" class="nav-item">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 7h8M8 17h8M7 4v6m10 4v6M4 7h6m4 10h6M7 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm10-4a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+            </svg><span>Adapters &amp; connections</span>
+          </button>
           <button data-view="automation" class="nav-item">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -574,6 +579,34 @@
                 </form>
               </article>
             </div>
+          </section>
+          <section data-page="adapters" class="page">
+            <div class="page-heading">
+              <div>
+                <div class="eyebrow">Runtime catalog · live gateway data</div>
+                <h1>Adapters &amp; connections</h1>
+                <p>See which integrations are implemented, configured, enabled and currently connected.</p>
+              </div>
+              <button id="adapters-refresh" class="button secondary" type="button">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>
+                Refresh status
+              </button>
+            </div>
+            <div class="adapter-summary" aria-live="polite">
+              <article class="adapter-summary-card"><span>Catalog slots</span><strong id="adapter-count-total">—</strong></article>
+              <article class="adapter-summary-card"><span>Implemented</span><strong id="adapter-count-implemented">—</strong></article>
+              <article class="adapter-summary-card"><span>Configured</span><strong id="adapter-count-configured">—</strong></article>
+              <article class="adapter-summary-card"><span>Connected</span><strong id="adapter-count-connected">—</strong></article>
+            </div>
+            <div class="adapter-toolbar">
+              <label class="adapter-search-label" for="adapter-filter">Filter adapters</label>
+              <input id="adapter-filter" type="search" placeholder="Search by name, purpose, or status" autocomplete="off" />
+              <span id="adapter-updated" class="adapter-updated">Connect to load live status.</span>
+            </div>
+            <div id="adapter-cards" class="adapter-grid" aria-live="polite">
+              <p class="empty-note">Connect to the gateway to load adapter status.</p>
+            </div>
+            <p class="adapter-footnote">Status comes from the running gateway. A listed slot is not a claim that the integration is available; unsupported slots stay marked as not implemented.</p>
           </section>
           <section data-page="automation" class="page">
             <div class="page-heading">

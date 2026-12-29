@@ -102,6 +102,10 @@ pub enum Method {
     ChannelsStop,
     #[serde(rename = "channels.logout")]
     ChannelsLogout,
+    #[serde(rename = "adapters.slots.list")]
+    AdaptersSlotsList,
+    #[serde(rename = "adapters.packages.run")]
+    AdaptersPackagesRun,
     #[serde(rename = "pairing.list")]
     PairingList,
     #[serde(rename = "pairing.approve")]
@@ -172,6 +176,8 @@ impl Method {
         Method::ChannelsStart,
         Method::ChannelsStop,
         Method::ChannelsLogout,
+        Method::AdaptersSlotsList,
+        Method::AdaptersPackagesRun,
         Method::PairingList,
         Method::PairingApprove,
         Method::GatewaySend,
@@ -196,6 +202,7 @@ impl Method {
         Method::GatewayStop,
         Method::WebUiSet,
         Method::AgentAbort,
+        Method::AdaptersSlotsList,
         Method::ExecApprovalsList,
         Method::ExecApprovalsResolve,
     ];
@@ -235,6 +242,8 @@ impl Method {
             Method::ChannelsStart => "channels.start",
             Method::ChannelsStop => "channels.stop",
             Method::ChannelsLogout => "channels.logout",
+            Method::AdaptersSlotsList => "adapters.slots.list",
+            Method::AdaptersPackagesRun => "adapters.packages.run",
             Method::PairingList => "pairing.list",
             Method::PairingApprove => "pairing.approve",
             Method::GatewaySend => "gateway.send",
@@ -288,6 +297,8 @@ impl Method {
             "channels.start" => Some(Method::ChannelsStart),
             "channels.stop" => Some(Method::ChannelsStop),
             "channels.logout" => Some(Method::ChannelsLogout),
+            "adapters.slots.list" => Some(Method::AdaptersSlotsList),
+            "adapters.packages.run" => Some(Method::AdaptersPackagesRun),
             "pairing.list" => Some(Method::PairingList),
             "pairing.approve" => Some(Method::PairingApprove),
             "gateway.send" => Some(Method::GatewaySend),
@@ -361,6 +372,8 @@ pub const LIVE_METHODS: &[&str] = &[
     "channels.start",
     "channels.stop",
     "channels.logout",
+    "adapters.slots.list",
+    "adapters.packages.run",
     "pairing.list",
     "pairing.approve",
     "gateway.send",
@@ -874,6 +887,7 @@ mod tests {
                 "gateway.stop",
                 "webui.set",
                 "agent.abort",
+                "adapters.slots.list",
                 "exec.approvals.list",
                 "exec.approvals.resolve",
             ]

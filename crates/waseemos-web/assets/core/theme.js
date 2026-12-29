@@ -15,7 +15,7 @@
   function apply() {
     const theme = preference || (system.matches ? "dark" : "light");
     document.documentElement.dataset.theme = theme;
-    const color = theme === "dark" ? "#212121" : "#ffffff";
+    const color = theme === "dark" ? "#131316" : "#fbf8fc";
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", color);

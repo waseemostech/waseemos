@@ -39,7 +39,7 @@ pub fn render(frame: &mut Frame, app: &App) {
                 } else {
                     "    ○ GATEWAY OFFLINE"
                 },
-                Style::default().fg(if app.online { ACCENT } else { SECONDARY }),
+                Style::default().fg(if app.online { SUCCESS } else { SECONDARY }),
             ),
         ]))
         .block(panel("LOCAL-FIRST AI WORKSPACE")),
@@ -51,7 +51,9 @@ pub fn render(frame: &mut Frame, app: &App) {
     {
         let active = View::ALL[index] == app.view;
         let label = if area.width < 110 {
-            ["Home", "Chat", "AI", "Jobs", "Files", "Setup", "Logs"][index]
+            [
+                "Home", "Chat", "Adapters", "AI", "Jobs", "Files", "Activity",
+            ][index]
         } else {
             View::ALL[index].label()
         };
@@ -71,6 +73,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     match app.view {
         View::Overview => pages::dashboard::render(frame, rows.content, app),
         View::Chat => pages::chat::render(frame, rows.content, app),
+        View::Adapters => pages::adapters::render(frame, rows.content, app),
         View::Providers => pages::providers::render(frame, rows.content, app),
         View::Automation => pages::automation::render(frame, rows.content, app),
         View::Files => pages::files::render(frame, rows.content, app),
@@ -192,6 +195,7 @@ mod tests {
                         ACCENT,
                         TEXT,
                         SECONDARY,
+                        SUCCESS,
                         ERROR,
                         WARM,
                         ratatui::style::Color::Reset
@@ -251,5 +255,45 @@ mod tests {
         ));
         let (tail, _) = screen(&app, 80, 24);
         assert!(tail.contains("row039"));
+    }
+
+    #[test]
+    fn adapters_view_renders_empty_hint_and_connected_status() {
+        let mut app = App::new(WaseemosConfig::default(), PathBuf::from("test.json"));
+        app.navigate(View::Adapters);
+        let (empty_text, _) = screen(&app, 80, 24);
+        assert!(empty_text.contains("No live adapter data"));
+        assert!(empty_text.contains("adapters.slots.list"));
+        app.adapter_slots = vec![
+            serde_json::json!({
+                "id": "telegram",
+                "title": "Telegram",
+                "source": "channel",
+                "implemented": true,
+                "configured": true,
+                "enabled": true,
+                "connected": true,
+                "available": true,
+                "platform_supported": true,
+                "reason": "ready"
+            }),
+            serde_json::json!({
+                "id": "imessage",
+                "title": "iMessage",
+                "source": "channel",
+                "implemented": false,
+                "configured": true,
+                "enabled": false,
+                "connected": false,
+                "available": false,
+                "platform_supported": false,
+                "reason": "unsupported_platform"
+            }),
+        ];
+        let (loaded_text, buffer) = screen(&app, 100, 24);
+        assert!(loaded_text.contains("CONNECTED"));
+        assert!(loaded_text.contains("UNSUPPORTED"));
+        assert!(loaded_text.contains("2 slots"));
+        assert!(buffer.content.iter().any(|cell| cell.fg == SUCCESS));
     }
 }

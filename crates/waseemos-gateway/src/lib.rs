@@ -2,6 +2,7 @@
 //!
 //! Gateway: WebSocket + HTTP control plane for WaseemOS.
 
+pub mod adapter_slots;
 pub mod auth;
 pub mod broadcast;
 pub mod client;

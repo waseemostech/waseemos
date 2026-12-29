@@ -1,0 +1,183 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Phase 2 channel actor ownership and workspace gates",
+  "date_utc": "2026-12-28T15:55:53Z",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "python": "Python 3.14.7"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": "aebe08c03f86d48dacea6edc0947e346c9820631",
+    "dirty": true,
+    "identity_basis": "working tree based on commit_sha; working-tree changes are listed below by SHA-256",
+    "key_files_sha256": {
+      "crates/waseemos-channels/Cargo.toml": "138efdfa68bf6e277aa62c2c6d988b3eca6d0dd6ac1543404a51502d1c2abcbf",
+      "crates/waseemos-channels/src/manager.rs": "b228269498b29f711f4d097d77efc2db95b176d4619acaba16563b82aafeccd3",
+      "crates/waseemos-gateway/src/server.rs": "8cc0797a4e2188cc7b9347f06c7d2760bbae4ab6827539bbf823549ce3f8d23a",
+      "WORK.md": "9cdefc5a97bf8b8d95b2685599f82dd7c77fe357523b2e34c4a4e79be40c5bd1",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/README.md": "11bcbf065755b46940215dd39328c659d59965a7b8b52151941f353e882c516b",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/06_IMPLEMENTATION_ROADMAP.md": "5b1e77d5f1f50d9e6c1f99192036a386463551c91df200f3a791f40e62022cf7",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/16_PHASE_1_CHANNEL_HOST_CONTRACT.md": "0d920fd442ee509b4ecd7f9ff75b71e3b85f924db092b6753be0f8517fde81ad"
+    }
+  },
+  "profile_note": "CARGO_PROFILE_DEV_DEBUG=0 and CARGO_PROFILE_TEST_DEBUG=0 were set for workspace gates because D: had 51 MiB free and the existing target/debug contained 44.2 GiB of generated artifacts. The exact workspace target directory was verified before cargo clean; no tracked files were removed.",
+  "checks": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 1.5317812,
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "scope_proven": "All Rust source in the workspace is rustfmt-clean.",
+      "scope_not_proven": "Formatting does not establish runtime behavior."
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 119.9748528,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 398,
+        "failed": 0,
+        "ignored": 7,
+        "suites": 60,
+        "non_ok_suites": []
+      },
+      "scope_proven": "All workspace test targets pass on Windows, including the channel actor failure, cancellation, stop ordering, timeout, restart, shutdown, gateway lifecycle and CLI channel coverage.",
+      "scope_not_proven": "The seven ignored tests remain opt-in. No real external account delivery or live AI service check was run."
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 701,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "scope_proven": "All workspace targets and features pass strict Clippy with warnings denied.",
+      "scope_not_proven": "Cargo reports an existing future-incompatibility notice for dependency proc-macro-error2 v2.0.1; it is not a Clippy warning."
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 24.19,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "toolchain": {
+        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+        "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "artifacts": [
+        {
+          "path": "target/debug/waseemos.exe",
+          "in_commit": false,
+          "bytes": 116775424,
+          "sha256": "39807992c96f607ad71a786df4f68a0a71d2d9febd68a4f20e0f513e51cffa68"
+        }
+      ],
+      "scope_proven": "All workspace targets build successfully in the disk-safe dev profile.",
+      "scope_not_proven": "The executable was not separately launched for a smoke test in this gate."
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 0.2118265,
+      "toolchain": {
+        "python": "Python 3.14.7"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "result": {
+        "markdown_files_checked": 7,
+        "relative_links_resolved": 89,
+        "live_websocket_methods": 47,
+        "open_backlog_items": 3,
+        "organized_verification_json_files": 29
+      },
+      "scope_proven": "Repository documentation links, live WebSocket method inventory and evidence artifact locations pass the repository validator.",
+      "scope_not_proven": "The repository validator does not render Mermaid diagrams or verify external links."
+    },
+    {
+      "command": "python -m unittest scripts.tests.test_verify_docs",
+      "working_directory": "D:/waseemostech.main",
+      "date_utc": "2026-12-28",
+      "duration_secs": 0.196,
+      "toolchain": {
+        "python": "Python 3.14.7"
+      },
+      "source_identity": {
+        "git_commit": "aebe08c03f86d48dacea6edc0947e346c9820631",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "required_for_pass": true,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1,
+        "non_ok_suites": []
+      },
+      "scope_proven": "All nine tests of scripts/verify-docs.py pass.",
+      "scope_not_proven": "These tests do not render Mermaid or validate live external service behavior."
+    }
+  ],
+  "live_external_checks": [],
+  "external_local_logs": [
+    "target/phase2-workspace-test.log (local, not part of commit; UTF-16 PowerShell redirection)",
+    "target/phase2-workspace-clippy.log (local, not part of commit)",
+    "target/phase2-workspace-build.log (local, not part of commit)"
+  ],
+  "summary": "Phase 2 channel actor implementation and workspace gates passed. This closes the channel-manager ownership and stop/send defect in W-P1-16. Later adapter ecosystem phases remain unimplemented."
+}

@@ -1,0 +1,3106 @@
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+01_ARCHITECTURE_v2.md
+Download 01_ARCHITECTURE_v2.md
+1. Target Architecture v2
+Diagram: diagrams/svg/01_target_architecture.svg (mermaid: diagrams/mermaid/01_target_architecture.mmd)
+
+1.1 Mental model (unchanged, extended)
+Core Brain — gateway, agent runtime, sessions, memory, policies, tool orchestration, authority.
+Adapter Manager — lifecycle owner: validate → prepare → start → health → publish → drain → stop, plus side-by-side upgrade and rollback.
+Adapter slots — 20 data-driven identities registered at startup. A slot is a known place, not a connected service.
+Skills — instruction packages (versioned, validated, hot-reloaded). They grant nothing.
+Build Worker — restricted, allowlisted Rust tooling in an isolated workspace; a real capability, not a skill.
+Trust Authority — canonical fingerprints, Ed25519 approvals, scoped capability grants. Private key never enters the agent or build zone.
+Execution hosts — WASM (preferred), child process, remote, and a reviewed built-in fast path. Adapter code never runs inside Core.
+1.2 What v2 adds to the architecture
+Addition	Why	Where
+Activation journal (write-ahead, fsynced JSONL)	A crash mid-transition must not leave a mystery state. Every transition is journaled before the action.	journal.rs
+Crash recovery (core.recover)	Replay → transient states resolve to STOPPED; previously ACTIVE adapters are reported so the caller can auto-start them.	lifecycle.rs::recover
+Capability grants enforced twice	v1 described grants; v2 checks them at activation (every declared capability + permission must be covered) and at every call.	lifecycle.rs::check_grant_coverage, GrantStore::authorize
+Policy engine	Deny / require-approval / auto-approve lists with a strict evaluation order and a risk score.	policy.rs
+Per-call permission naming	If a manifest declares permissions, each call names the permission it uses; a call without one is denied.	lifecycle.rs::call
+In-flight accounting + forced drain	Stop removes the handle first, waits ≤ drain timeout, then forces; the report says drained: true/false.	lifecycle.rs::stop_inner
+Event bus	State changes, call failures, skill registrations, builds and grants are published once; UIs/health monitors subscribe instead of polling.	events.rs
+Health probe → state	A failed probe moves ACTIVE → UNHEALTHY under the adapter lock; a supervisor can then stop or restart.	lifecycle.rs::health
+Redacted audit log	Append-only JSONL; every event passes key-based redaction before writing.	audit.rs
+1.3 Startup behavior
+Load core config, policy revision, trust store (keys + revocation status).
+Open the persistent store: slots, runtime records, journal, audit log.
+Create the Adapter Manager and an empty live registry.
+Open SlotRegistry: merge the 20 default slots idempotently, never overwriting user configuration; persist.
+core.recover: replay the journal, resolve leftovers (see §1.6).
+For slots marked auto_start whose package, signature, platform, grant and credentials all verify, start them one by one. A failing optional adapter never blocks gateway startup; it lands in its failure state with a remediation hint.
+Open the skill registry index, load active versions.
+Start health monitoring and event routing.
+Answer core.status with the truthful counts (active_adapters, slots, slot_states).
+Truthfulness rule: "20 slots registered" means the core knows the 20 places. It never means 20 integrations are authenticated or running.
+
+1.4 Runtime adapter development flow
+Sequence diagram: diagrams/svg/06_autonomous_development_sequence.svg.
+
+User asks the core agent to add an adapter.
+Agent looks up the workflow skill; if missing it is generated, validated (tool catalog, capability catalog, unsafe-pattern scan) and registered — visible to fresh runs without a restart.
+Agent calls build.toolchain_info — if the toolchain is missing it stops with TOOLCHAIN_MISSING, it does not fake a build.
+Agent creates an isolated project, writes files, runs cargo check / cargo test through the worker's narrow API.
+Tests pass → the worker returns a report with a digest.
+Agent requests approval from the Trust Authority (digest + evidence + policy). The authority — not the agent — signs the approval record and issues a grant.
+Agent calls adapters.install then adapters.start.
+The manager validates, prepares, starts, health-checks, publishes.
+Result: ACTIVE, with fingerprint, health and limits reported.
+1.5 No-restart guarantee
+These are runtime operations, never startup-only wiring:
+
+install · validate · start · stop · detach · upgrade · rollback · uninstall · enable/disable slot flags · skills.validate/register/reload/rescan · build.* · slot state inspection.
+
+Evidence (implemented): tests/rpc.rs::rpc_surface_end_to_end runs install → start → call → stop → uninstall against one live service; tests/skills.rs registers and reloads a skill while the registry is open; tests/upgrade_rollback.rs swaps a version while calls are in flight.
+
+Platform-level exceptions are reported explicitly, never hidden: a one-time compiler installation or a worker binary provision is a reported requirement, not a silent restart of the OS.
+
+1.6 Atomic activation, upgrade and rollback
+Diagram: diagrams/svg/04_atomic_upgrade.svg.
+
+Upgrade (AdapterManager::upgrade), under the per-adapter lifecycle lock:
+
+Verify the candidate while the old instance keeps serving: package digests recomputed from disk, manifest valid, policy allows, signature verifies against the trust store, platform matches, grants cover it.
+Journal prepare, start the staged instance side-by-side.
+Health-check the candidate. Unhealthy or slow → stop the candidate, return UNHEALTHY/TIMEOUT, the old instance never stopped serving.
+Atomic swap: one short registry write-lock taking the Arc handle and replacing it; the old handle has accepting = false set immediately.
+Drain the old instance up to drain_timeout (in-flight calls keep their Arc and finish); then stop it, or force after the timeout.
+Persist active_version, set previous_good_version = old.
+Rollback re-enters the same path with previous_good_version. A rolled-back version is re-verified — rollback never bypasses signature or policy checks.
+
+Failure anywhere leaves the previous working version serving and records a truthful error code + audit event (tests/upgrade_rollback.rs).
+
+1.7 Concurrency contract
+One short-lived async RwLock guards only the live registry map.
+One async lifecycle mutex per adapter serialises that adapter's operations and is the only lock held across host I/O.
+Lock order is always: per-adapter mutex → short map lock. Never the reverse.
+In-flight calls hold a registry Arc clone and an RAII counter guard; no map lock is held while the host call awaits.
+Timeouts: start, health, call (per request), drain, and stop.
+stop removes the handle from the map before waiting, so a stopped adapter can never receive a new call (NOT_ACTIVE).
+Evidence: tests/lifecycle.rs::concurrent_starts_create_exactly_one_worker (8 concurrent starts → 1 host start), slow_adapter_does_not_block_status_or_stop_of_another (≤ 400 ms for status+stop of adapter B while A has a 500 ms call in flight), stop_drains_inflight_calls_or_forces_after_timeout.
+
+1.8 Crash recovery
+Diagram: diagrams/svg/07_journal_recovery.svg.
+
+The journal is append-only JSONL with a monotonic seq; each line carries adapter_id, op, from, to, version, note. On restart:
+
+last state is transient (VALIDATING, VALIDATED, PREPARING, STARTING, DRAINING) → STOPPED, with a recovery event explaining the interruption;
+last state is ACTIVE → reported in previously_active and moved to STOPPED; the caller may re-start (auto-start policy) because the package, signature and grant are re-verified anyway;
+anything else → nothing to repair;
+a corrupt journal line is a hard error, not silently skipped.
+1.9 Observability and events
+EventBus (tokio broadcast) publishes AdapterStateChanged, AdapterCallFailed, SkillRegistered, BuildFinished, GrantIssued.
+Every audit event carries event_id, ts, actor, action, subject, result, optional correlation_id, redacted details.
+Build output is redacted line-by-line before it is stored in a report.
+v2.1 (designed): OpenTelemetry span export and metrics (adapters_active, adapter_calls_total{code}, drain_seconds, build_seconds).
+1.10 What is intentionally NOT in the Core
+No adapter code in-process except a reviewed built-in fast path.
+No arbitrary shell for the agent (build worker API is an allowlist).
+No "trusted" boolean: authority is always (capability + permission + grant).
+No static shared secret in place of signing (v1 §11 correction kept).
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+02_ADAPTER_PROTOCOL_v2.md
+Download 02_ADAPTER_PROTOCOL_v2.md
+2. Adapter Protocol and Lifecycle v2
+Diagram: diagrams/svg/02_adapter_lifecycle.svg Reference code: src/manifest.rs, src/state.rs, src/lifecycle.rs
+
+2.1 Manifest v1 (wire-compatible with the v1 blueprint)
+Copymanifest_version = 1
+id = "waseemos.demo.math"          # dotted lowercase id, >= 2 segments
+name = "Math Demo Adapter"
+version = "0.1.0"                  # semver
+adapter_api = "1"                  # major.minor, host supports 1.0
+kind = "wasm"                      # wasm | native_process | remote | built_in
+entrypoint = "adapter.wasm"
+platforms = ["linux-x86_64", "windows-x86_64"]
+capabilities = ["math.add"]
+permissions = []                   # see doc 03 §3.4 grammar
+required_config = []
+healthcheck = "health"
+auto_start = false
+min_core_version = "2.0.0"
+depends_on = []
+
+[limits]
+memory_mb = 64
+fuel = 1000000
+timeout_ms = 5000
+max_in_flight = 8
+Validation rules actually enforced (Manifest::validate)
+manifest_version == 1.
+id: 1–64 chars, ≥ 2 dot-separated segments, each [a-z0-9][a-z0-9-_]*.
+version and min_core_version: MAJOR.MINOR.PATCH (pre-release/build ignored for ordering); min_core_version may not exceed the running core.
+adapter_api: major must equal the host's supported major (1), requested minor may not exceed the host's minor (0). Unknown majors fail closed.
+platforms: non-empty, each a valid triple-shaped token.
+kind-specific entrypoint rule: wasm needs *.wasm; native_process and remote need an entrypoint; built_in needs none. A path entrypoint may not be absolute or contain .. or \.
+capabilities: non-empty, each domain.action style ([a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+).
+permissions: every entry must parse with the strict grammar in doc 03. Wildcards (*) anywhere are rejected.
+required_config: snake_case, names only — never values or secrets.
+limits: memory_mb 1..=16384, timeout_ms 1..=600000, max_in_flight 1..=1024.
+depends_on: valid adapter ids.
+All problems are collected and returned together under INVALID_MANIFEST.
+
+2.2 Lifecycle states and legal transitions
+States: DISCOVERED → VALIDATING → VALIDATED → PREPARING → STARTING → ACTIVE → DRAINING → STOPPED.
+
+Failure states: INVALID_MANIFEST, INCOMPATIBLE, MISSING_DEPENDENCY, NEEDS_CREDENTIALS, BUILD_FAILED, TEST_FAILED, SIGNATURE_INVALID, PERMISSION_DENIED, START_FAILED, UNHEALTHY.
+
+Transition table (AdapterState::can_transition, tested):
+
+From	Allowed to
+DISCOVERED	VALIDATING, STOPPED
+VALIDATING	VALIDATED, STOPPED, INVALID_MANIFEST, INCOMPATIBLE, MISSING_DEPENDENCY, NEEDS_CREDENTIALS, SIGNATURE_INVALID, PERMISSION_DENIED
+VALIDATED	PREPARING, STOPPED, NEEDS_CREDENTIALS, MISSING_DEPENDENCY
+PREPARING	STARTING, STOPPED, START_FAILED, NEEDS_CREDENTIALS, MISSING_DEPENDENCY
+STARTING	ACTIVE, START_FAILED, UNHEALTHY, STOPPED
+ACTIVE	DRAINING, UNHEALTHY
+DRAINING	STOPPED
+UNHEALTHY	DRAINING, STARTING, STOPPED
+STOPPED	VALIDATING, PREPARING, DISCOVERED
+any failure state	VALIDATING (retry), STOPPED
+An illegal transition is a CONFLICT error. Self-transitions are accepted as idempotent no-ops. BUILD_FAILED / TEST_FAILED are produced by the build pipeline before install, never during activation.
+
+2.3 Host abstraction (AdapterHost)
+Copy#[async_trait]
+pub trait AdapterHost: Send + Sync {
+    async fn start(&self, spec: AdapterSpec) -> Result<RunningAdapter, CoreError>;
+    async fn health(&self, running: &RunningAdapter) -> HealthStatus;
+    async fn stop(&self, running: &RunningAdapter) -> Result<(), CoreError>;
+    async fn call(&self, running: &RunningAdapter, request: &AdapterRequest)
+        -> Result<serde_json::Value, CoreError>;
+}
+AdapterSpec carries the verified manifest, package record, immutable package directory and the grant ids in force.
+One host implementation per execution mode (WASM host, child-process host, remote host, built-in fast path, in-memory fixture for tests).
+The manager owns lifecycle; the host only starts/stops/checks/calls one instance. running.instance_id identifies the instance for logs.
+2.4 Call contract
+AdapterRequest { request_id, adapter_id, version, capability, input, deadline_ms }.
+
+Before the host is called, the manager checks:
+
+adapter is present in the live registry and accepting == true;
+capability is declared in the manifest;
+if the manifest declares permissions, the call names one (permission);
+an active (unexpired, unrevoked) grant for this exact version covers the capability and the named permission (scope rules in doc 03);
+max_in_flight is respected (CONFLICT when saturated).
+Then the call runs under a timeout and an RAII in-flight counter.
+
+Error codes (ErrorCode, SCREAMING_SNAKE_CASE on the wire):
+
+INVALID_MANIFEST, INCOMPATIBLE, MISSING_DEPENDENCY, NEEDS_CREDENTIALS, BUILD_FAILED, TEST_FAILED, SIGNATURE_INVALID, PERMISSION_DENIED, START_FAILED, UNHEALTHY, NOT_FOUND, CONFLICT, TIMEOUT, CANCELLED, TOOLCHAIN_MISSING, PATH_TRAVERSAL, SKILL_INVALID, ALREADY_EXISTS, NOT_ACTIVE, NOT_SUPPORTED, INTERNAL.
+
+Each error also carries message and optional hints.
+
+2.5 Lifecycle semantics
+Start — idempotent; verify everything; one worker only (tested with 8 concurrent starts); health-check before publishing; on failure nothing is published and the failure state names the reason.
+
+Stop — remove from the registry (blocks new calls) → DRAINING → wait in-flight ≤ drain_timeout → host.stop → STOPPED. Report says whether it drained or was forced. Idempotent when already stopped.
+
+Detach — stop with a short drain; package and metadata are kept.
+
+Upgrade — side-by-side stage, verify, health-check, atomic swap, drain old, rollback on any failure (doc 01 §1.6).
+
+Rollback — re-activate previous_good_version through the upgrade path.
+
+Uninstall — refused (CONFLICT) for the active version; removes the immutable version directory and its metadata otherwise.
+
+2.6 Platform compatibility negotiation
+Manifest platforms must contain the host target token (policy platform).
+adapter_api major/minor negotiation as above.
+A mismatch yields INCOMPATIBLE and the adapter is never started.
+v2.1: schema-registry versioning per capability and streaming responses (see doc 12, U11).
+2.7 Manifest example set
+reference/waseemos-adapter-core/examples/data/adapters/ contains:
+
+math.add/0.1.0, math.add/0.2.0 — zero-permission WASM adapter used by the demo and tests for upgrade/rollback.
+example.calendar/manifest.toml — remote adapter with network, filesystem read and secret permissions, used to test permission scoping.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+03_SECURITY_MODEL_v2.md
+Download 03_SECURITY_MODEL_v2.md
+3. Security and Trust Model v2
+Diagram: diagrams/svg/05_trust_boundaries.svg Reference code: src/crypto.rs, src/capability.rs, src/policy.rs, src/audit.rs
+
+3.1 Three mechanisms, never confused
+Mechanism	Answers	Implementation
+SHA-256 fingerprint	"are these the exact bytes that were approved?"	canonical tree digest + package digest (crypto.rs)
+Ed25519 signature	"did the Core Trust Authority approve them?"	ApprovalRecord (crypto.rs)
+Capability grant	"may this version do this, now?"	CapabilityGrant + GrantStore (capability.rs)
+A fingerprint is not a password. No reusable secret is embedded in an adapter.
+
+3.2 Canonical fingerprint (exact definition, implemented)
+Walk the package directory without following symlinks; symlinks and special files are rejected (PATH_TRAVERSAL).
+For each regular file record (posix_relative_path, byte_size, sha256).
+Build the canonical text:
+Copywaseemos-tree-v2\n
+<sha256>\t<size>\t<path>\n      (one line per file, sorted by path)
+tree_digest = sha256_hex(canonical_text).
+manifest_digest = sha256_hex(manifest.to_toml_string()).
+package_digest = sha256_hex("waseemos-package-v2\n" + manifest_digest + "\n" + tree_digest + "\n").
+artifact_digest = sha256_hex(bytes of the declared entrypoint file) when the entrypoint is a real file (none for remote).
+Recomputation happens at install and at every activation/upgrade. Any mismatch against the stored record is SIGNATURE_INVALID (tested).
+
+3.3 Approval record
+Copy{
+  "schema": "waseemos.approval.v2",
+  "adapter_id": "…", "version": "…", "platform": "linux-x86_64", "kind": "wasm",
+  "manifest_digest": "…", "tree_digest": "…", "package_digest": "…",
+  "artifact_digest": "…",
+  "capabilities": ["math.add"], "permissions": [],
+  "policy_revision": "rev-1", "test_report_digest": "…",
+  "key_id": "hex16", "approved_at": 1234567890,
+  "signature": "<ed25519 hex over the canonical JSON body>"
+}
+key_id = first 16 hex chars of sha256(ed25519_public_key).
+The signature covers the exact JSON serialization of the body (declaration order is part of the payload; bump schema if fields change).
+Verification checks: key known → key not revoked → signature verifies → capabilities and permissions lists equal the package's own lists → digests match what the verifier recomputed from disk.
+The signing key never enters the agent or build zone. In the reference crate SigningAuthority::load_or_create stores a dev keystore with 0600 permissions; production replaces this with an OS key store or a signing service (TSK/Secure Enclave/CNG/Keychain/HSM).
+3.4 Permission grammar (strict)
+Copyscheme ":" target                         e.g.  network:https://api.vendor.example
+scheme ":" action ":" target              e.g.  filesystem:read:/workspace/project
+Schemes and rules:
+
+Scheme	Action	Target rules
+network	none	https://host[/path] origin only; loopback http://localhost:<port> / http://127.0.0.1:<port> allowed; no @, no ..
+filesystem	read | write	absolute path; no ..; drive paths accepted
+secrets	read	[a-z0-9_.-]+ secret name
+process	spawn	allowlisted toolchain name
+browser	none	one of tabs.read, tabs.control, page.navigate, page.dom.read, download
+os, messaging, database, device, media, voice, vision, notifications, custom	optional token	[a-z0-9_.-]+
+Wildcards (*) are rejected everywhere.
+URL targets are recognised because they contain ://; the rest use the 3-segment form.
+Covers rule (used for both policy matching and grant checks):
+exact scheme; filesystem requires equal action and a path-prefix match at a path boundary (/workspace covers /workspace/x, not /workspace2);
+network: same origin; a bare-origin grant covers all paths, a path-pinned grant only that prefix;
+everything else: exact action + target.
+3.5 Policy engine (default deny)
+Policy fields: revision, default_deny = true, auto_approve, require_approval, deny, max_permissions, allowed_kinds, platform, require_signature, toolchain_allowlist.
+
+Evaluation order per permission:
+
+matches deny → Denied
+matches require_approval → RequiresApproval
+matches auto_approve → AutoApproved
+otherwise default_deny → RequiresApproval (default) or AutoApproved only if a policy explicitly disables default deny.
+Overall: any Denied → Deny; else any RequiresApproval → NeedsApproval; else AutoApprove. A risk score (0–100) weights secrets 40, process 30, filesystem write 20 / read 10, messaging/browser/database 15, network 10, device 20, others 5.
+
+The policy also enforces: allowed adapter kinds, host platform membership, and max_permissions.
+
+3.6 Capability grants
+Copypub struct CapabilityGrant {
+    grant_id, subject_adapter_id, adapter_version,
+    capabilities: Vec<String>, permissions: Vec<String>,
+    issued_at, expires_at: Option<u64>,
+    issued_by, approval_ref, revoked_at: Option<u64>,
+}
+A grant is bound to an exact adapter version.
+Activation requires: at least one active grant for that version; every declared capability present in some grant; every declared permission covered by some grant. Missing any → PERMISSION_DENIED (tested, including the calendar adapter's missing secrets:read case).
+Call-time check: GrantStore::authorize(adapter, version, capability, permission?, now) — default deny, expiry honoured, revocation honoured.
+Adapters that declare permissions must name the permission on each call.
+3.7 Sandbox levels (order unchanged, v2 detail)
+WASM/WASI component with explicit imports = granted capabilities, fuel and epoch interruption. Interface defined; real wasmtime host is the next build step (doc 12, U13).
+Native child process with OS-level restrictions and resource limits.
+Remote adapter over mTLS with scoped tokens and short-lived credentials.
+In-process native code only for reviewed built-ins.
+Never compile and load agent-generated Rust dynamic libraries into Core.
+
+3.8 Build isolation (implemented subset)
+Per-build workspace under the worker root; workspace id is validated [a-z0-9_-]{1,64}.
+Files can only be written inside the workspace (resolve_inside, tested against ../, absolute paths and backslashes).
+Environment is cleared; only PATH, workspace HOME, CARGO_TERM_COLOR, RUST_BACKTRACE, CARGO_INCREMENTAL and toolchain location vars (RUSTUP_HOME, CARGO_HOME, LD_LIBRARY_PATH) are passed through.
+Offline by default (cargo --offline + CARGO_NET_OFFLINE=true).
+Fixed timeout per operation; the child is killed on timeout and reported as timed out (tested with a fake slow cargo).
+Output captured with bounded tails and redacted line-by-line.
+Missing toolchain → TOOLCHAIN_MISSING; never a fake success.
+v2.1 (specified): dependency allowlist, SBOM generation, reproducible build metadata, signed attestation.
+3.9 Risk gates (must not activate if any fails)
+manifest invalid · API/platform incompatible · digest mismatch · signature invalid or key revoked · permission denied by policy · permission/capability not covered by a grant · tests failed before install · sandbox unavailable for an untrusted native artifact.
+
+3.10 Audit trail
+Append-only JSONL (audit.jsonl), one JSON object per line; the reference log fails closed on a corrupt line rather than skipping it.
+Keys containing token, password, passwd, secret_value, private_key, api_key, authorization, cookie, session, credential are replaced with <redacted> recursively before storage (tested). Permission strings such as secrets:read:… are values and stay intact.
+Events: install, validate, start, stop, upgrade, rollback, uninstall, recovery, skill register/reload, build create/run, grant issue (via service).
+3.11 Key lifecycle
+TrustStore keys have status active, retired (verifies existing approvals, not used for anything new) or revoked (nothing verifies).
+Rotation: add the new public key, start signing with the new key, retire the old one after its approvals age out, revoke on compromise.
+Revocation is checked on every verification (tested).
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+Download 04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+4. Dynamic Skills and the Rust Build Worker v2
+Reference code: src/skill.rs, src/build_worker.rs Tests: tests/skills.rs, tests/build_worker.rs
+
+4.1 The line that must not blur
+A skill is a versioned instruction package. It can tell the agent when to use Rust, how to structure a crate, which tools to call and how to report evidence. It cannot grant itself a compiler, filesystem access, network access, a signing key or a permission. Everything a skill names must exist in the real catalogs (tools and capabilities) at validation time.
+
+4.2 Skill package format v2 (implemented)
+Copy<skill-dir>/
+  SKILL.md        # +++ TOML frontmatter +++ followed by markdown instructions
+  (optional reference files copied with the skill)
+Frontmatter fields:
+
+Copy+++
+skill_id = "rust-adapter-developer"   # kebab-case, [a-z0-9-]
+version = "1.0.0"                     # semver
+title = "Rust adapter developer"
+description = "One or two sentences about when this skill applies."
+allowed_tools = ["build.toolchain_info", "build.test", "adapters.activate"]
+requested_capabilities = ["adapter.develop", "build.rust"]
+min_core_version = "2.0.0"
+requires_toolchain = ["cargo", "rustc"]
+provenance = "generated"              # optional
++++
+Validation (validate_skill_text) rejects a skill if:
+
+it has no +++ TOML frontmatter or the block is not closed;
+skill_id, version, title, description are missing or malformed;
+the body is shorter than 40 characters (a skill with no real instructions);
+allowed_tools is empty or names a tool not in the SkillCatalog;
+requested_capabilities names a capability not in the SkillCatalog;
+min_core_version is newer than the running core;
+the body mentions a known tool (build.test, fs.write, …) that is not listed in allowed_tools;
+the text contains a forbidden escalation instruction (bypass test, disable audit, read private key, modify trust root, ignore policy, disable sandbox, grant yourself, self-approve, …).
+All issues are returned together under SKILL_INVALID.
+
+The default SkillCatalog (in skill.rs) lists the 18 real tools and 7 capabilities of the reference service. An integration must replace it with its own registry's actual tool names — that is the point of the catalog.
+
+4.3 Skill lifecycle (implemented)
+DRAFT → VALIDATING → REGISTERED → ACTIVE → DEPRECATED
+
+register(staged_dir, created_by, provenance): validate → copy atomically into skills/<skill_id>/<version>/ (temp dir + rename) → supersede the previous active version (marked deprecated) → publish SkillRegistered.
+Version immutability: same id+version with different bytes → ALREADY_EXISTS; identical bytes → idempotent.
+reload(skill_id): re-read the active version from disk, re-validate, update digest/title. A failed reload leaves the previous in-memory record active and returns the validation error (tested).
+rescan(created_by): discover version directories written under the skills root by an external process and register new ones without a restart (tested).
+snapshot(): the active version map an in-flight agent run can hold; fresh runs read the current map.
+Index persisted as skills/index.json; reopened on startup (tested).
+A skill update never requires a gateway restart. The registry exists in the running process and the index is a plain file the manager re-reads.
+
+4.4 On-demand Rust workflow skill
+Search installed skills for an applicable workflow.
+If absent, generate rust-adapter-developer in a staging directory.
+Validate (rules above).
+Register through the runtime API (no restart).
+Use it to drive the build worker below.
+The reference example lives at examples/data/skills/rust-adapter-developer/SKILL.md.
+
+4.5 Restricted Rust Build Worker API (implemented)
+Operation	Signature	Notes
+toolchain_info	() -> ToolchainInfo	runs cargo --version, rustc -vV, rustc --print target-list, rustup target list --installed; missing binaries are None
+create_project	(template, workspace_id) -> dir	templates: adapter-lib / starter; existing workspace → ALREADY_EXISTS
+write_file	(workspace_id, rel_path, content) -> path	inside-workspace only; size cap (max_file_bytes)
+cargo_check	(workspace_id) -> BuildReport	cargo check
+cargo_test	(workspace_id) -> BuildReport	cargo test
+cargo_build	(workspace_id) -> BuildReport	cargo build; lists artifacts
+reports / report(build_id)	read stored reports	
+BuildWorkerConfig: root, cargo_bin, rustc_bin, rustup_bin, offline: true, timeout: 120s, max_file_bytes: 1 MiB.
+
+BuildReport: build_id, workspace_id, operation, success, exit_code, timed_out, duration_ms, stdout_tail, stderr_tail, artifacts, digest (sha256 over the canonical report fields), at.
+
+Properties proven by tests:
+
+real cargo test on a generated crate passes and reports 2 passed;
+a failing test yields success=false and a non-zero exit code;
+missing cargo → TOOLCHAIN_MISSING and a failed report, never a fake pass;
+a hanging cargo is killed at the timeout and timed_out=true;
+path traversal write is PATH_TRAVERSAL;
+secrets-looking output lines are redacted.
+4.6 What the build worker deliberately does not expose
+No arbitrary shell, no cargo add / network registry access in the default config, no access to Core secrets or the signing key, no writes outside the workspace, no unbounded run time. A production build worker also runs as a separate OS user/container with a dependency allowlist and produces an SBOM.
+
+4.7 Self-improvement boundaries (unchanged)
+The agent may create skills and adapter packages. It must not rewrite Core policy or trust roots, change signing keys, grant itself capabilities, bypass tests, mark a failed build as success, disable audit logging or modify a live adapter while it serves calls. In the reference these are structural: the agent has no API that does any of them.
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+05_CROSS_PLATFORM_v2.md
+Download 05_CROSS_PLATFORM_v2.md
+5. Cross-Platform Strategy v2
+Diagram: diagrams/svg/09_deployment_topology.svg
+
+5.1 One protocol, target-specific artifacts
+The manifest, lifecycle and capability model are identical on every platform; only the artifact behind the entrypoint differs.
+
+Platform token (manifest)	Rust target triple (verify with rustc --print target-list)	Notes
+windows-x86_64	x86_64-pc-windows-msvc	MSVC linker needed
+windows-aarch64	aarch64-pc-windows-msvc	
+linux-x86_64	x86_64-unknown-linux-gnu	
+linux-aarch64	aarch64-unknown-linux-gnu	
+macos-x86_64	x86_64-apple-darwin	
+macos-aarch64	aarch64-apple-darwin	
+android-aarch64	aarch64-linux-android	NDK linker, ABI check
+android-armv7	armv7-linux-androideabi	
+ToolchainInfo reports targets_available (from rustc --print target-list) and targets_installed (from rustup target list --installed). Only the installed list is evidence that a build for that target can happen here. ToolchainInfo::host_target() reads the host: line from rustc -vV; if it is absent the reference says "unknown" instead of guessing an ABI.
+
+5.2 Deployment topologies
+Desktop (Windows / Linux / macOS)
+
+Core + local restricted build worker; native child-process adapters with OS sandboxing; WASM preferred for third-party adapters.
+Android
+
+Do not assume cargo/NDK exists inside the app sandbox. Prefer a WASM runtime or Android-compatible native libraries with ABI checks.
+Heavy builds go through an explicitly trusted remote build worker; the resulting artifact is only accepted after signature, digest, compatibility and policy checks — the same checks as a local build.
+Remote / federated build worker (v2 design, doc 12 U12)
+
+Build request: { workspace_id, source_digest, target, template_version }.
+Response: { artifact_digest, report_digest, builder_id, attestation } where the attestation is signed by the worker and verified by the Trust Authority before an approval record is issued.
+The Core verifies the artifact digests itself; it never trusts a remote "success" flag.
+5.3 Platform capability negotiation at activation
+Manifest platforms contains the host token (policy platform).
+adapter_api major/minor supported.
+Host kind supported (wasm needs a WASM host; native_process needs the child-process host on that OS).
+Required system libraries / toolchain present (build worker reports).
+Credentials configured (slot shows needs_credentials, never active).
+Sandbox available for the artifact kind.
+Unsupported → INCOMPATIBLE (or slot state unsupported_platform); the slot stays registered and discoverable, nothing unsafe is executed.
+
+5.4 Shared development experience
+The agent sees the same build.* API on every platform. Behind it: a local cargo worker, a remote worker, a pre-built signed artifact or WASM packaging. Platform shell commands are not exposed to the agent.
+
+5.5 Verification matrix (what must pass before a platform is "supported")
+Per platform: manifest parse, install/verify, start/health, one call, stop, upgrade + rollback, tamper rejection, sandbox start, build report (if the platform builds locally), and CI matrix job per target triple. Until that passes a platform is reported as untested in doc 06, not as supported.
+
+Tested in the reference environment for this package: the Linux host used to build the crate (tests/build_worker.rs records the actual cargo/rustc host line at run time). Other targets are specified, not measured.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+06_IMPLEMENTATION_ROADMAP_v2.md
+Download 06_IMPLEMENTATION_ROADMAP_v2.md
+6. Implementation Roadmap v2
+Timeline: diagrams/svg/10_roadmap_timeline.svg (indicative plan, not measured progress)
+
+This roadmap assumes the plan from v1 is adopted into the existing Rust core (see doc 13 for the integration steps). Do not start by generating 20 independent adapters — build the shared lifecycle and slot model first.
+
+Phase 0 — Repository truth audit (unchanged, now with a checklist)
+Produce an evidence table over the real code: Gateway, ToolRegistry, ChannelManager, provider factory, plugin loader, skill loader, RPC handlers, config persistence, tests; plus startup-only construction, global locks held across awaits, existing adapter/channel traits, existing skill reload behavior. Acceptance: evidence map with file paths, no duplicate managers introduced, conflicts resolved in an audit note. Gate: no code change before this.
+
+Phase 1 — Universal adapter slot registry
+Data-driven 20 slots, persisted states, adapters.slots.list, adapters.inspect, remediation text, runtime slot creation for custom. Acceptance: 20 slots after startup; missing credentials never fail Core startup; slots never reported connected falsely; adding/re-binding a slot at runtime needs no restart. (Reference: slot.rs, tests/manifest_validation.rs::twenty_slots…)
+
+Phase 2 — Unified adapter lifecycle
+One host abstraction for every mode; per-adapter lock; short registry lock; state machine; idempotent start/stop; drain with timeout; no send after stop. Acceptance: start/stop one adapter while others keep serving; 8 concurrent starts → 1 worker; slow call does not block another adapter's status/stop. (Reference: lifecycle.rs, tests/lifecycle.rs)
+
+Phase 3 — Live registry, atomic upgrade, rollback, journal recovery
+Stage → verify → health-check → atomic swap → drain old → rollback path; write-ahead journal; crash recovery. Acceptance: failed upgrade keeps old serving; successful upgrade needs no restart; in-flight calls on old complete inside the drain window; restart after a crash resolves transient states. (Reference: journal.rs, tests/upgrade_rollback.rs, tests/journal_recovery.rs)
+
+Phase 4 — Skill registry runtime reload
+Versioned skills, validation against real catalogs, atomic register, reload, rescan, snapshot for in-flight runs, persisted index. Acceptance: register a skill during a running service and use it without restart; invalid reload keeps the previous version; a skill cannot name fictional tools or escalate. (Reference: skill.rs, tests/skills.rs)
+
+Phase 5 — Restricted Rust Build Worker
+Toolchain detection, isolated workspace, allowlisted cargo operations, timeouts, offline mode, output redaction, structured reports. Acceptance: real cargo test on a generated crate; missing toolchain reported truthfully; no Core secrets reachable; path traversal refused; timeout kills. (Reference: build_worker.rs, tests/build_worker.rs)
+
+Phase 6 — Trust and security pipeline
+Canonical digests, Ed25519 approval record, trust store with revocation, default-deny policy, capability grants (activation + call), audit redaction. Acceptance: modified artifact rejected; untrusted/revoked key rejected; unauthorised capability rejected; private key never exposed. (Reference: crypto.rs, capability.rs, policy.rs, audit.rs, tests/security.rs)
+
+Phase 7 — Autonomous adapter development
+Capability discovery → skill find/generate/register → scaffold → build → test → request approval → install → start → verify, with the honest failure path at every step. Acceptance: adapterctl demo and tests/rpc.rs flow; failed tests prevent activation; user approval gate for sensitive permissions. (Reference: rpc.rs Service, bin/adapterctl.rs demo)
+
+Phase 8 — Platform rollout
+Windows first, then Linux/macOS as the existing project supports, Android via WASM/ABI-checked native path; CI matrix per target; platform capability reports in adapters.inspect. Acceptance: no platform marked supported without passing its target tests; unsupported adapters stay inactive but discoverable.
+
+v2 next-level workstreams (beyond v1)
+#	Workstream	Source
+A	Crash-safe journal + recovery (already in Phase 3 above)	doc 12 U1
+B	Policy engine + grants + call-time permission naming	U2, U3
+C	Skill validation, tool catalog, unsafe-pattern scan	U5
+D	Build worker hardening: offline, env allowlist, timeouts, redaction, report digest	U6
+E	Event bus + health supervisor (supervisor loop is v2.1)	U10
+F	Attested remote build worker, SBOM, reproducible builds	U12, U11
+G	WASM component host with fuel metering	U13
+H	Canary cohorts + automatic rollback on health regression	U14
+I	Approval queue / autonomy levels (L0–L3)	U16
+J	Observability: traces + metrics + correlation ids	U17
+Suggested ordering
+P0: Phases 0–3 (hot-plug foundation; reference crate already covers 1–3).
+P1: Phases 4–6.
+P2: Phases 7–8, then workstreams F–J.
+Integrate continuously: each phase lands behind the compatibility layer in doc 13, with its own tests, and merges only when its acceptance tests pass.
+Definition of done for the whole program (same as v1, kept)
+A user can ask the running Core Agent to create or add an adapter; the agent can generate/load an appropriate skill, use the build worker, create the adapter in an isolated workspace, compile and test it, obtain a signed approval and a grant, register and activate it through a live registry update. Existing sessions, agent runs, cron jobs and unrelated adapters keep running. Failure leaves the previous version active and produces a truthful diagnostic.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+07_TEST_PLAN_v2.md
+Download 07_TEST_PLAN_v2.md
+7. Test Plan and Release Gates v2
+Run everything from reference/waseemos-adapter-core:
+
+Copycargo test          # 51 tests, 0 failed (see TEST_EVIDENCE.md)
+cargo run --bin adapterctl -- demo
+7.1 What is actually tested (map)
+Area	Test file	Examples of cases
+Manifest + protocol	tests/manifest_validation.rs	valid examples parse; bad id/version/api/capability/permission/path/platform rejected; permission covers rules; path safety; canonical digest stability; grant default-deny/expiry/revocation; 20 slots persist without overwrite; state machine rejects illegal transitions
+Lifecycle + concurrency	tests/lifecycle.rs	idempotent start/stop; 8 concurrent starts → 1 worker; concurrent stops safe; stop blocks new calls (NOT_ACTIVE); drain vs forced timeout; slow adapter does not block another adapter's status/stop; failure states and retry; shutdown stops all
+Upgrade / rollback	tests/upgrade_rollback.rs	atomic swap; failed health/start keeps old serving; tampered candidate rejected while old serves; in-flight call on old completes during drain; rollback restores previous; rollback without previous → NOT_FOUND; upgrade of stopped adapter = start
+Security	tests/security.rs	missing approval rejected; untrusted key rejected; edited approval rejected; revoked key rejected; approval bound to exact package; tampered install rejected at activation; expired grant blocks activation; call permission required/covered/uncovered; symlink in package rejected; audit redaction; grant attenuation rules
+Skills	tests/skills.rs	example skill validates; unknown tool/capability, unlisted tool in body, unsafe instruction, missing frontmatter rejected; register + supersede; version immutability; hot reload; failed reload keeps active; rescan discovers new versions; index persists across reopen
+Build worker	tests/build_worker.rs	real cargo test (2 passed); failing test reported; missing toolchain → TOOLCHAIN_MISSING; traversal/oversized writes refused; timeout kill; output redaction
+Journal + recovery	tests/journal_recovery.rs	crash while active → previously_active + stopped; crash mid-transition → stale state → STOPPED; monotonic seq across reopen; corrupt line is a hard error
+RPC contract	tests/rpc.rs	unknown method; slots list; validate; install with signed approval; start/stop/attach slot binding; inspect shape; call; health; logs; uninstall guard; skills RPC; build RPC
+Demo (end to end)	bin/adapterctl.rs demo	10-step transcript: assemble → sign/install → grant → start → call → tamper reject → upgrade/rollback → skill reload → real cargo test → stop → call rejected
+7.2 Categories from v1 — status
+v1 category	Status in reference
+Unit tests (manifest, semver/API compat, state machine, canonical hashing, signature, capability matching, slot persistence, skill validation, timeout)	Covered
+Adapter lifecycle integration tests (register, install, start, call, stop, reject after stop, restart, upgrade, rollback)	Covered with the fixture host
+Concurrency tests (start race, stop race, slow call isolation, drain, registry swap under load)	Covered except "shutdown while draining" (v2.1)
+Skill hot-reload tests	Covered except "skill cannot grant a nonexistent permission" — covered structurally by capability catalog check
+Build worker tests (present/missing, timeout, test failure, path traversal, output redaction, unavailable target reported)	Covered except dependency-unavailable / resource-limit tests (v2.1)
+Security tests (altered package, invalid/unknown key, revoked key, escalation, secret leakage, malicious manifest path, in-process native denied)	Covered except "adapter crash / resource exhaustion" (needs real WASM/child host)
+Platform tests (Windows/Linux/macOS/Android targets)	Not covered — only the Linux host of this build is measured
+WASM host sandbox tests	Not covered — host is an interface + fixture in the reference
+Every requirement not covered above is listed; nothing is silently assumed.
+
+7.3 Release gates (must hold before production)
+All P0 tests pass (manifest/protocol, lifecycle, concurrency, upgrade, rollback, journal recovery, security).
+Adapter/skill lifecycle operations never require a gateway restart.
+Existing sessions, cron jobs and unrelated adapters keep running through every lifecycle operation.
+A stopped/detached adapter cannot receive new calls (NOT_ACTIVE).
+A failed upgrade leaves the previous version serving with an honest error.
+Tampered packages, untrusted or revoked keys, and unauthorised capabilities are rejected.
+Audit log has no secret material; build output is redacted.
+Every failure path returns a structured code and a human-readable message.
+Platform claims are backed by platform test runs, not by assumptions.
+7.4 Performance / resource checks (v2.1)
+Registry lock hold time (p99 < 1 ms; the reference holds the write lock only for a map insert/removal).
+Drain latency bound by drain_timeout; forced path verified.
+WASM fuel/epoch limits per call.
+Build worker CPU/memory ceilings.
+7.5 Fuzzing / property tests (v2.1)
+manifest parser fuzz;
+permission parser fuzz (no panics, strict reject);
+canonical digest property: file order/permissions/timestamps do not change the digest, content does;
+journal replay property: any prefix of a valid journal replays to a state the recovery table can resolve.
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+Download 08_IDE_AGENT_MASTER_PROMPT_v2.md
+8. Master Prompt for the IDE AI (v2)
+Copy the block below into your IDE agent when it works inside the real WaseemOS Rust repository. It assumes the reference implementation in reference/waseemos-adapter-core is available as a working contract.
+
+You are the senior Rust systems engineer implementing the WaseemOS Adaptive Adapter Ecosystem v2 inside the EXISTING WaseemOS repository (the Rust core is already built — your job is to integrate, not to rewrite it).
+
+Mission
+A stable Core with 20 pre-registered adapter slots, hot-plug lifecycle (start/stop/detach/upgrade/rollback without restart), versioned hot-reloaded skills, a restricted Rust Build Worker, and a cryptographic trust pipeline (SHA-256 digests, Ed25519 approvals, scoped capability grants). The reference implementation reference/waseemos-adapter-core defines the contracts and is tested; port the behaviour, do not invent a second set of rules.
+
+Mandatory first step — inspect, do not assume
+Read README, WORK.md, architecture docs, then these files: Gateway, ToolRegistry, ChannelManager, provider factory, plugin loader, skill loader, RPC handlers, config persistence, migration system, test suite.
+Produce an evidence table: implemented / partial / missing / conflicting, each with file path + symbol.
+List: startup-only construction, global locks held across awaits, existing adapter/channel traits, existing skill reload behavior, where secrets live.
+Propose the smallest safe integration order (doc 13 has a template).
+Do not claim a feature exists unless code and tests prove it.
+Non-negotiable invariants
+Adapter code never runs in the Core process; host abstraction only.
+One lifecycle lock per adapter; the registry map lock is held only for map access, never across host I/O.
+stop removes the handle from the live registry before draining; a stopped adapter must reject new calls.
+Every transition is journaled before the action; recovery resolves stale transient states to STOPPED and reports previously active adapters.
+A slot existing ≠ a service connected. Never report active without a healthy start and a verified package.
+Digests are recomputed from disk at install, activation and upgrade.
+Approval signatures (Ed25519) bind the exact digests, capabilities and permissions. The private key is never readable by the agent or build worker.
+Grants are default deny, bound to an exact adapter version, expiring and revocable, checked at activation and at every call. Adapters that declare permissions must name the permission each call uses.
+A skill is instructions only; it cannot name a tool or capability that does not exist in the real catalogs, and cannot grant itself anything.
+The build worker exposes only its allowlisted operations (no shell), runs offline by default, clears the environment, times out and redacts output.
+Report the truth: missing toolchain → TOOLCHAIN_MISSING; failed tests → no activation; failed upgrade → old version keeps serving; never fabricate success.
+Implementation sequence
+Repository audit + baseline tests green.
+Slot registry + adapters.slots.list / inspect.
+AdapterHost implementations for your execution modes (start with child process or WASM; built-in fast path only for reviewed code).
+Adapter Manager: state machine, per-adapter lock, live registry, call path with inflight accounting, drain/stop, journal + recovery.
+Atomic upgrade + rollback.
+Skill registry v2: validation catalogs, register/reload/rescan, index.
+Restricted build worker.
+Trust pipeline: canonical digest, approval record, trust store (rotation + revocation), policy engine, grant store, audit redaction.
+RPC surface (doc 10) with the structured error envelope.
+Autonomous flow + the acceptance scenario below.
+Coding rules
+Follow the existing edition, async runtime, error and logging conventions.
+Small compiling increments; tests next to the code.
+Preserve existing RPC/API compatibility; add versioned methods.
+No unwrap() on runtime paths without a documented invariant.
+No secrets in manifests, skills, logs, generated source or error messages.
+Add ids from the reference modules to the audit events you emit.
+Required deliverables per phase
+A. Files inspected/changed with evidence. B. Commands run with results. C. Tests added and their pass/fail output. D. Known limitations. E. Restart requirement (must be "none" for adapter/skill operations). F. Security implications. G. Next step recommendation.
+
+Acceptance scenario (must pass end to end in your repo)
+With WaseemOS running: ask the Core Agent to add a local fixture adapter → skill discovered or generated and registered without restart → build worker creates, compiles, tests → a failing test blocks activation → successful build gets a digest → Trust Authority signs after policy + evidence → manager stages, health-checks, activates without restart → existing session, cron job and unrelated adapter unaffected → stop and restart at runtime; stopped adapter rejects calls → tampered artifact and unauthorised permission escalation are rejected → audit trail explains every step.
+
+Working protocol
+Do not attempt the whole project in one giant patch. First return the repository audit and Phase 0 plan. Then one phase at a time, with its tests and exact output. Wait for approval before destructive migrations or broad permission changes.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+09_STARTUP_ADAPTER_SLOTS_v2.md
+Download 09_STARTUP_ADAPTER_SLOTS_v2.md
+9. The 20 Startup Adapter Slots v2
+Diagram: diagrams/svg/03_slot_states.svg Reference: src/slot.rs (data-driven table DEFAULT_SLOTS, SLOT_COUNT = 20), tests/manifest_validation.rs
+
+Each slot is a data record, not a hardcoded lifecycle. Registered at startup; activated only when artifact, config, credentials, platform, grant and permission all verify.
+
+#	Slot id	Purpose	Suggested kind	Typical capability
+1	browser	Browser automation and page interaction	wasm	browser.tabs.read/control
+2	telegram	Telegram messaging	remote	messaging.telegram
+3	whatsapp	WhatsApp integration	remote	messaging.whatsapp
+4	discord	Discord integration	remote	messaging.discord
+5	slack	Slack integration	remote	messaging.slack
+6	email	Email provider integration	remote	email.read/send
+7	filesystem	Workspace file operations	built_in	filesystem.scoped
+8	terminal	Restricted command execution	native_process	process.approved
+9	windows	Windows desktop/system operations	native_process	desktop.windows
+10	android	Android device/app operations	native_process	device.android
+11	github	GitHub repositories/issues/PRs	remote	github.scoped
+12	git	Local version-control operations	native_process	git.workspace
+13	database	Database access	remote	database.scoped
+14	http	HTTP API client	built_in	network.http.scoped
+15	websocket	WebSocket client	wasm	network.websocket.scoped
+16	media	Audio/video/media workflows	wasm	media.scoped
+17	voice	Speech input/output	wasm	voice.scoped
+18	vision	Image/video understanding input	wasm	vision.scoped
+19	notifications	OS/app notifications	built_in	notifications.send
+20	custom	User-defined adapter slot	wasm	explicitly granted only
+kind is a suggestion used when scaffolding; the adapter manifest's kind is authoritative once installed.
+
+9.1 Slot record (persisted in slots.json)
+Copy{
+  "slot_id": "telegram",
+  "display_name": "Telegram",
+  "purpose": "Telegram messaging",
+  "kind": "remote",
+  "default_path": "adapters/telegram",
+  "enabled": true,
+  "auto_start": false,
+  "state": "registered_empty",
+  "adapter_id": null,
+  "version": null,
+  "remediation": "no adapter installed in this slot yet",
+  "created_at": 0,
+  "updated_at": 0
+}
+Rules enforced by SlotRegistry:
+
+open() loads existing records and adds missing defaults only — user configuration (state, flags, adapter binding) is never overwritten.
+set_state, set_flags, create_custom persist atomically (tmp + rename).
+create_custom rejects duplicate ids and invalid ids ([a-z0-9_-]{1,32}).
+Slots never generate credentials and never mark a slot active because a directory exists.
+9.2 Slot states (14)
+registered_empty, installed_disabled, needs_credentials, needs_permission, missing_dependency, unsupported_platform, validating, ready, starting, active, unhealthy, stopping, stopped, failed.
+
+Transitions as in the diagram; stopped → starting for restart, stopped → registered_empty after uninstall, failed → validating for retry.
+
+9.3 Remediation hints (returned with every non-ready state)
+State	Remediation shown
+needs_credentials	configure credentials in the credential vault (secrets never in manifests)
+needs_permission	request a capability grant from the Core Trust Authority
+missing_dependency	install the required package/toolchain for this adapter
+unsupported_platform	no artifact for the current target triple
+failed	inspect the last error with adapters.inspect and retry activation
+registered_empty	no adapter installed in this slot yet
+9.4 Binding rules
+adapters.start { adapter_id, version, slot_id? } binds the slot to that adapter and sets active; adapters.stop sets stopped; adapters.detach sets installed_disabled.
+Several adapters can exist on disk; a slot points at one adapter_id@version at a time. Installing a package does not bind it until start (or an explicit binding with slot_id).
+A slot in needs_credentials stays registered and visible; it does not block core startup (v1 requirement, kept).
+9.5 Startup policy (unchanged)
+Create or load slot records idempotently · never overwrite user config · never generate credentials · never mark active merely because a directory exists · never block core startup on optional integrations · show clear state + remediation · allow runtime installation or custom slots.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+10_API_AND_DATA_CONTRACTS_v2.md
+Download 10_API_AND_DATA_CONTRACTS_v2.md
+10. API and Data Contracts v2
+Reference: src/rpc.rs (Service::handle / Service::dispatch). Every method is JSON in / JSON out with a single envelope.
+
+10.1 Envelope
+Success: {"ok": true, "result": <value>} Failure: {"ok": false, "error": {"code": "SIGNATURE_INVALID", "message": "…", "hints": ["…"]}}
+
+All methods require authentication and authorisation at the transport layer (the reference service is in-process; the RPC server must wrap it).
+
+10.2 Methods (implemented surface)
+Method	Params	Returns
+adapters.slots.list	—	{count, slots: [SlotRecord]}
+adapters.list	—	[AdapterStatus]
+adapters.inspect	adapter_id	AdapterStatus
+adapters.validate	manifest_toml or dir	{valid, adapter_id, version, policy_revision, overall, risk_score, permissions: [{permission, decision}]}
+adapters.install	staged_dir, approval_json?	AdapterPackage record
+adapters.start	adapter_id, version, slot_id?	AdapterStatus (state ACTIVE)
+adapters.stop	adapter_id, drain_ms? (default 2000)	StopReport {adapter_id, version, was_active, drained, forced}
+adapters.detach	adapter_id	StopReport
+adapters.upgrade	adapter_id, version, drain_ms?	UpgradeReport {adapter_id, from_version, to_version, drained_old}
+adapters.rollback	adapter_id, drain_ms?	UpgradeReport
+adapters.uninstall	adapter_id, version	{uninstalled: true, …} (refused with CONFLICT if active)
+adapters.logs	adapter_id, limit?	[AuditEvent] (redacted)
+adapters.health	adapter_id	"healthy" | {"degraded": "…"} | {"unhealthy": "…"}
+adapters.call	adapter_id, capability, permission?, input?, timeout_ms?	{output: <value>}
+skills.list	—	[SkillRecord]
+skills.validate	dir or text	{valid, skill_id, version, digest}
+skills.register	dir, created_by?	SkillRecord
+skills.reload	skill_id	SkillRecord
+skills.rescan	—	[SkillRecord] (newly discovered)
+build.toolchain_info	—	ToolchainInfo
+build.create_project	template?, workspace_id	{workspace_id, dir}
+build.write_file	workspace_id, path, content	{written}
+build.check / build.test / build.compile	workspace_id	BuildReport
+build.report	build_id	BuildReport
+audit.list	limit?	[AuditEvent]
+core.recover	—	RecoveryReport {stale, previously_active}
+core.status	—	{platform, active_adapters, slots, slot_states, skills, core_version}
+Unknown methods return NOT_SUPPORTED with a hint to this document.
+
+10.3 AdapterStatus (response shape)
+Copy{
+  "id": "example.calendar",
+  "state": "ACTIVE",
+  "active_version": "0.1.0",
+  "previous_good_version": null,
+  "last_version": "0.1.0",
+  "platform": "linux-x86_64",
+  "fingerprint_sha256": "<64 hex>",
+  "signature_status": "signed",
+  "granted_capabilities": ["calendar.read", "calendar.event.create"],
+  "grant_ids": ["grant-…"],
+  "health": "healthy",
+  "in_flight": 0,
+  "last_error": null,
+  "started_at": 1766726400
+}
+state is the SCREAMING_SNAKE_CASE adapter state (distinct from the slot state vocabulary; a slot mirrors the adapter state where they overlap). Never contains secrets.
+
+10.4 RPC invariants
+start/stop are idempotent;
+stop removes the adapter from the dispatch path before returning success;
+active means started + health-checked + published;
+installed ≠ active;
+every operation returns a structured code + message;
+state transitions are journaled before the action and recoverable after a crash;
+adapters.call on an undeclared capability → NOT_SUPPORTED, on a missing grant → PERMISSION_DENIED, on a stopped adapter → NOT_ACTIVE.
+10.5 Persistence entities (implemented file layout)
+Copy<root>/
+  slots.json                     # SlotFile {schema:"waseemos.slots.v2", slots:[SlotRecord]}
+  runtime.json                   # RuntimeFile {schema, records:[AdapterRuntimeRecord]}
+  journal.jsonl                  # one JournalEvent per line (append-only, fsync)
+  audit.jsonl                    # one AuditEvent per line (append-only, redacted)
+  store/packages/<id>/<version>/           # immutable package tree
+  store/packages/<id>/<version>.meta.json  # AdapterPackage (incl. approval record)
+  skills/index.json              # {schema:"waseemos.skills.v2", records:[SkillRecord]}
+  skills/<skill_id>/<version>/SKILL.md
+  build/workspaces/<workspace_id>/         # isolated build workspaces
+  build/home/                              # HOME for build commands
+Production mapping to SQLite (specified, not implemented):
+
+adapter_slot(slot_id PK, display_name, kind, default_path, enabled, auto_start, state, adapter_id, version, remediation, created_at, updated_at)
+adapter_package(adapter_id, version, platform, kind, manifest_digest, tree_digest, package_digest, artifact_digest, package_path, capabilities_json, permissions_json, approval_json, test_report_digest, installed_at, PRIMARY KEY(adapter_id, version))
+adapter_runtime(adapter_id PK, active_version, previous_good_version, last_version, state, last_error_code, last_error_message, last_health, started_at, stopped_at, updated_at)
+skill_record(skill_id, version, title, path, digest, state, created_by, provenance, validated_at, registered_at, previous_version, PK(skill_id, version))
+permission_grant(grant_id PK, subject_adapter_id, adapter_version, capabilities_json, permissions_json, issued_at, expires_at, issued_by, approval_ref, revoked_at)
+journal_event(seq PK, ts, adapter_id, op, from_state, to_state, version, note, correlation_id)
+audit_event(event_id PK, ts, actor, action, subject, result, correlation_id, details_json)
+10.6 Events on the bus (implemented)
+CopyCoreEvent::AdapterStateChanged { adapter_id, from, to, note, at }
+CoreEvent::AdapterCallFailed { adapter_id, capability, code }
+CoreEvent::SkillRegistered { skill_id, version, at }
+CoreEvent::BuildFinished { build_id, success }
+CoreEvent::GrantIssued { grant_id, adapter_id, at }
+10.7 Data durability notes (honest)
+slots.json, runtime.json, skills/index.json are written atomically (temp file + rename).
+journal.jsonl lines are fsynced (sync_all) before returning; corrupt lines are a hard error.
+audit.jsonl is flushed per append; the reference does not fsync per line (production: WAL + fsync, or SQLite synchronous=FULL).
+Grants live in memory in the reference (GrantStore is not persisted yet); production persists permission_grant and reloads unexpired grants at startup. This is the one deliberate storage gap in the reference — see doc 13 §13.6.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+Download 11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+11. Decisions and Open Questions v2
+Each v1 question is answered here as a decision with the reference behaviour. Questions marked OPEN can only be answered against your real repository or product choice — they are not answered by this package.
+
+11.1 v1 questions — answered
+Runtime creation in ChannelManager? → Do not extend ChannelManager for this. The reference uses a separate AdapterManager + live registry; adapt channels to it through an AdapterHost implementation. (OPEN for your repo: whether ChannelManager can be refactored to call the new registry.)
+Does stop remove from dispatch? → Yes. stop_inner removes the handle from the registry map before draining; a subsequent call is NOT_ACTIVE.
+Global lock across async I/O? → No. Registry RwLock is held only for map operations; a per-adapter async mutex serialises lifecycle. Lock order is fixed: adapter mutex → map lock.
+Common adapter trait? → Yes: AdapterHost (start/health/stop/call) plus the manager-owned lifecycle. No second runtime.
+Plugin loader runtime install/enable/remove? → Not assumed. The package store is immutable per version and install/activate are separate steps.
+Skill loader behavior? → Reference provides register / reload / rescan / snapshot with a persisted index; map your existing loader to this contract or wrap it.
+Tools available to the agent? → Fixed, narrow set: build.*, fs.* (inside workspace), adapters.*, skills.* — enumerated in the SkillCatalog. Whatever else your repo exposes must be listed in your catalog explicitly.
+Rust toolchain present per platform? → Detect at runtime (toolchain_info), never assume; TOOLCHAIN_MISSING when absent.
+Existing sandboxing? → Reference defines the host abstraction with a deterministic fixture host; your WASM/child-process host is the integration point. (OPEN: what the real core already has.)
+Secret storage? → Credential vault with short-lived handles; manifests carry only config names. The reference stores no secrets. (OPEN: your vault implementation.)
+Migration system? → Reference persists JSON files atomically; SQLite mapping is specified in doc 10. (OPEN: which migration system the repo already uses.)
+Events / cancellation? → EventBus broadcast for events; per-call timeout; drain uses in-flight counters. A cancellation token on host calls is a v2.1 addition.
+Which 20 adapters exist as code? → None are assumed by the reference; all 20 are slots. The reference ships two example packages only.
+Which operations need confirmation? → Any permission not in policy auto_approve (default: all of them), especially secrets, process, filesystem:write, external messaging, and uninstall. (OPEN: the exact list for your product's UX.)
+OS/architecture matrix? → List in doc 05; only the Linux host of this build is measured. (OPEN until your CI matrix runs.)
+11.2 Decisions taken in v2 (see ADR log for detail)
+#	Decision	ADR
+D1	Write-ahead journal before every transition; recovery resolves transient states to STOPPED	ADR-001
+D2	Per-adapter async mutex + short registry RwLock; never hold map lock across I/O	ADR-002
+D3	Approval record signs digests and the exact capability/permission lists	ADR-003
+D4	Grant bound to exact adapter version; checked at activation and at every call	ADR-004
+D5	Calls on adapters that declare permissions must name the permission	ADR-005
+D6	Default deny; strict evaluation order deny → require → auto	ADR-006
+D7	Canonical digest covers path/size/content hash listing, POSIX separators, no metadata	ADR-007
+D8	Skill validation against a live tool/capability catalog; body may not mention unlisted tools	ADR-008
+D9	Build worker is an allowlisted op set (no shell), offline by default, env cleared, timeout kill	ADR-009
+D10	Slot registry is data-driven; user configuration is never overwritten by defaults	ADR-010
+D11	Failure states are first-class and persisted with error code + remediation	ADR-011
+D12	Grants are in-memory in the reference (persistence required for production)	ADR-012
+D13	active requires health-check and registry publication; installed ≠ active	ADR-013
+D14	Audit and build output are redacted by key pattern before storage	ADR-014
+11.3 Open questions that only your repo/product can answer
+O1. Which execution host exists first in the real core: WASM runtime (wasmtime? wasmi?), child process, or both? This decides the first AdapterHost implementation and the priority of doc 12 U13.
+
+O2. Where do channel providers (Telegram, Slack, …) plug into the existing repo today — through ChannelManager, a provider trait, or something else? The refactor must wrap, not duplicate.
+
+O3. How are secrets stored today (OS keychain, encrypted file, env)? The credential vault interface in doc 03 §3.5 must map onto it.
+
+O4. What background jobs (cron/scheduler) exist that a supervisor loop can reuse? (Relevant to doc 12 U14 canary rollback and U10 supervisor.)
+
+O5. What is the existing RPC transport and auth (WebSocket? HTTP? Tauri?), and does it already have a structured error envelope to align doc 10's shape to?
+
+O6. What is the migration mechanism for persisted state so slots.json / SQLite tables fit in?
+
+O7. Which platforms are truly required for v2.0 — Windows only, or Windows
+
+Android simultaneously? This changes the build-worker priority.
+O8. Product decision: autonomy level for adapter creation. Does the user tap once per adapter, or once per permission, or L3 auto-approve for a whitelisted vendor? The policy engine supports any of these; the UX choice is yours.
+
+O9. Should the Ed25519 signing key live in the OS key store on every platform or in a single remote signing service? (Affects Android, doc 05.)
+
+O10. Data retention for journal, audit, build workspaces and old package versions (how long, who can delete).
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+12_NEXT_LEVEL_UPGRADES_v2.md
+Download 12_NEXT_LEVEL_UPGRADES_v2.md
+12. Next-Level Upgrades v2
+This is the upgrade chapter: what v1 described at the level of intent, what was missing to make it real, how v2 solves it, and whether the reference crate implements it (with the test that proves it).
+
+Status legend: Implemented = code + passing test in reference/waseemos-adapter-core; Specified = design with acceptance criteria, no reference code; Partial = part done, part specified.
+
+U1 — Write-ahead activation journal + crash recovery · Implemented
+v1 gap: transitions "persisted where appropriate" — after a crash the state was unknown, recovery behaviour undefined. v2: every transition appends a JSONL event {seq, ts, adapter_id, op, from, to, version, note} and fsyncs before the action. core.recover replays per adapter: transient → STOPPED with explanation; ACTIVE → previously_active report; other → nothing. Corrupt journal line = hard error. Acceptance: tests/journal_recovery.rs (crash while active, crash mid-transition, monotonic seq across reopen, corrupt line error).
+
+U2 — Grants enforced at activation and every call · Implemented
+v1 gap: grants described; nothing said what happens without one. v2: default deny. Activation requires active grant(s) for the exact version covering every declared capability and permission. Each call runs GrantStore::authorize(adapter, version, capability, permission?, now); expiry and revocation are honoured; wrong version never authorises. Acceptance: tests/security.rs::expired_grant_blocks_activation, call_requires_a_granted_permission_…, tests/lifecycle.rs::activation_failures… (no grant → PERMISSION_DENIED), manifest_validation.rs::grant_store_….
+
+U3 — Declarative policy engine with risk score · Implemented
+v1 gap: "ask the user when consequential" — no mechanical rule. v2: per-permission decision order deny → require_approval → auto_approve → default deny; policy also enforces allowed kinds, platform and max permission count; risk score 0–100 for UI ranking. Acceptance: covered by policy tests in tests/rpc.rs (adapters.validate overall / decisions) and by every activation test using Policy::default().
+
+U4 — Approval record binding the whole package surface · Implemented
+v1 gap: "sign the package" — unclear what exactly is signed. v2: Ed25519 signature over a canonical JSON body that includes both digests, artifact digest, capability and permission lists, policy revision and test report digest. Verifier recomputes digests from disk and compares lists for equality. Acceptance: tests/security.rs — edited approval, untrusted key, revoked key, approval reused for a different package, tampered install.
+
+U5 — Skill registry v2: catalogs, scan, atomic versioned reload · Implemented
+v1 gap: "validate metadata, check for unsafe instructions" had no rules. v2: TOML frontmatter; validation against the real tool and capability catalogs; body may not name tools outside allowed_tools; unsafe-pattern scan; immutable versions; atomic register (temp dir + rename); reload with rollback on failure; rescan of externally-written versions; snapshot for in-flight runs; persisted index. Acceptance: tests/skills.rs (5 tests).
+
+U6 — Hardened restricted build worker · Implemented
+v1 gap: API sketched; isolation properties named but not enforced. v2: validated workspace ids, inside-workspace writes only, environment cleared to an allowlist (incl. toolchain location vars), offline cargo by default, per-op timeout with kill, bounded and redacted output tails, structured BuildReport with digest, real toolchain detection, TOOLCHAIN_MISSING instead of fake success. Acceptance: tests/build_worker.rs (6 tests).
+
+U7 — Concurrency-safe lifecycle · Implemented
+v1 gap: "avoid global locks" as principle only. v2: one async mutex per adapter; registry RwLock held only for map access; RAII in-flight counter; drain loop with deadline and forced stop; idempotent operations tested under contention. Acceptance: tests/lifecycle.rs (concurrent starts = 1 worker; slow call isolation; drain vs force; concurrent stops).
+
+U8 — Side-by-side activation with independent candidate · Implemented
+v1 gap: "stage, health-check, swap" — edge cases not specified. v2: candidate is started and health-checked while the old instance serves; swap is a single map insert under a short write lock; old is drained then stopped; previous_good_version recorded; rollback re-verifies the old version. Acceptance: tests/upgrade_rollback.rs (6 tests including in-flight call during drain and tampered candidate).
+
+U9 — Slot state machine + persisted remediation · Implemented
+v2: 14 slot states, states persisted atomically, remediation text per state, user flags and bindings never overwritten by defaults, custom slots. Acceptance: tests/manifest_validation.rs::twenty_slots_are_registered… and tests/rpc.rs slot binding assertions.
+
+U10 — Event bus + health state transitions · Partial
+v2: EventBus (tokio broadcast) with 5 event types; health() probe moves ACTIVE → UNHEALTHY under the adapter lock; AdapterCallFailed published. Still specified: a background supervisor loop with backoff restart, quarantine after N failures, and periodic probes (needs the scheduler in the real core, see U14).
+
+U11 — Schema registry, streaming and cancellation in the call contract · Specified
+Design: per-capability JSON Schema in the manifest (capabilities = [{name, input_schema, output_schema}]); calls validate input before the host; streaming via chunked responses on a per-request channel; CancellationToken passed to the host so a timeout actually cancels instead of abandoning. Acceptance: schema mismatch returns INVALID_MANIFEST-class code without calling the host; cancelled call decrements in-flight within 100 ms; a streaming call delivers ordered chunks and a terminal status.
+
+U12 — Federated / attested remote build worker · Specified
+v1 gap: remote worker mentioned for Android; no protocol, no trust. Design: build request/response protocol (doc 05 §5.2); worker signs an in-toto-style attestation over {source_digest, target, artifact_digest, report_digest, builder_id, started_at, finished_at}; Core verifies the attestation against a trusted builder key, recomputes digests, and only then asks the Signing Authority for an approval record. Acceptance: tampered attestation rejected; unsigned remote result rejected; builder key revocation works; Android flow produces a verified artifact.
+
+U13 — WASM component host with fuel + epoch metering · Specified
+Design: one component instance per started adapter; imports limited to the granted permissions (WASI preview 2 / component model); fuel per call from limits.fuel, wall-clock via epoch interruption from timeout_ms; memory limit via limits.memory_mb; instance destroyed on drain/stop. Acceptance: an infinite-loop component is interrupted at the fuel/epoch limit with TIMEOUT/resource error; a component importing an ungranted capability fails to instantiate; memory over limit returns an error, not a crash. Why it matters: this is the only true sandbox for third-party adapters; the interface in the reference (AdapterHost) is already the integration point.
+
+U14 — Canary cohorts + automatic rollback on health regression · Specified
+Design: upgrade can target a cohort (canary: 10% of calls routed to the new version while old stays resident); the supervisor evaluates error rate and health probes over a window; regression triggers automatic rollback through the same verified path (U8). Requires both versions resident (two live handles keyed by adapter@version behind a routing table). Acceptance: a canary with an injected 50% error rate is rolled back within the window; healthy canary promotes to 100% and the old is drained; routing counts sum correctly.
+
+U15 — Multi-tenant quotas and rate limits · Specified
+Design: per-session / per-tenant view of adapters, per-tenant call quotas and rate limits enforced in the broker alongside the grant check; slot views filtered by tenant; quota exceeded returns CONFLICT with a retry hint. Acceptance: tenant A saturating its quota does not block tenant B; limits persist across restart; audit includes tenant id.
+
+U16 — Autonomy levels L0–L3 and an approval queue · Specified
+Design: L0 every step approved; L1 create/build allowed, activation approved; L2 activation auto-approved for auto_approve permissions, all sensitive permissions still approved; L3 auto for a whitelisted vendor + permission set. Approval requests become queue items with a signed record back to the grant store. The policy engine (U3) already produces the decision; the queue is the UX layer. Acceptance: L1 stops before activation with a queue item; L2 auto-activates an adapter whose permissions are all auto_approve; L3 never auto-approves a sensitive scheme; every approval records the approver and timestamp.
+
+U17 — Observability: traces, metrics, correlation ids · Partial
+v2: events carry at; audit events carry optional correlation_id; build reports carry durations and digests. Still specified: OpenTelemetry spans per lifecycle op and per call, metrics (adapters_active, adapter_calls_total{code}, adapter_drain_seconds, build_seconds, registry_lock_wait_seconds), structured log correlation using request_id / event_id.
+
+U18 — Replayable fixture lab and conformance suite · Partial
+v2: FixtureHost with injectable delays and failures, plus 51 tests act as the conformance suite for a host implementation. Still specified: a reusable waseemos-adapter-conformance harness that any new AdapterHost runs against: lifecycle, drain, concurrency, error mapping, capability enforcement, secret-free logging — a checklist any host must pass before an adapter kind is marked supported.
+
+Summary table
+#	Upgrade	Status
+U1	Journal + crash recovery	Implemented
+U2	Grants at activation + call	Implemented
+U3	Policy engine	Implemented
+U4	Approval record binding	Implemented
+U5	Skill registry v2	Implemented
+U6	Hardened build worker	Implemented
+U7	Concurrency-safe lifecycle	Implemented
+U8	Side-by-side activation	Implemented
+U9	Slot states + remediation	Implemented
+U10	Event bus + health state	Partial
+U11	Schemas, streaming, cancellation	Specified
+U12	Federated attested build worker	Specified
+U13	WASM component host	Specified
+U14	Canary + auto rollback	Specified
+U15	Multi-tenant quotas	Specified
+U16	Autonomy levels + approval queue	Specified
+U17	Observability	Partial
+U18	Conformance harness	Partial
+Honest boundary: the reference implementation proves the lifecycle, trust and skill contracts in one process with an in-memory fixture host. It does not contain a real WASM runtime, a real child-process sandbox, a GPU/OS sandbox, or the production cryptography key storage — those are the integration points described in doc 13 and U12–U14.
+
+Suggested next 3 things to build (in this order)
+Real AdapterHost for your first execution mode (WASM via wasmtime is the highest-value: U13). Run the 51 tests against it with a conformance wrapper (U18).
+Persist grants (SQLite table from doc 10 §10.5) + load unexpired grants at startup, because the reference keeps them in memory (ADR-012).
+Supervisor loop (U10) + journaled recovery on boot wired into your core's startup before auto_start slots are processed.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+13_CORE_INTEGRATION_GUIDE_v2.md
+Download 13_CORE_INTEGRATION_GUIDE_v2.md
+13. Integrating v2 into your existing Rust core
+You already have the Rust core engine. This guide is the bridge: the reference crate (reference/waseemos-adapter-core) is the contract, and here is how to adopt it incrementally without duplicating anything that already works.
+
+13.1 Step 0 — evidence audit (do this before touching code)
+Fill this table from your repository (doc 08 has the exact prompt):
+
+Component	File / symbol	Status	v2 contract
+Gateway startup sequence	…		should call recover() then auto-start slots
+Tool registry	…		your tools go into SkillCatalog.tools
+ChannelManager / provider trait	…		implement AdapterHost around it (do not replace)
+Skill loader	…		map to SkillRegistry register/reload/rescan
+RPC surface	…		add the methods of doc 10; keep old ones
+Config + persistence	…		add slots.json, runtime.json, journal.jsonl or SQLite tables
+Secrets / credential store	…		implement vault handles; nothing in manifests
+Build capability (if any)	…		wrap with the worker op set (U6)
+Tests	…		run the conformance suite of U18
+If a component already exists and works, wrap it behind the contract; do not create a second manager with the same job. The reference modules are small (≈4,500 lines including tests) and were written to be lifted module by module.
+
+13.2 Module map (reference → your core)
+Reference module	What it does	Where it plugs in
+manifest.rs	manifest parse + validation	your adapter metadata type, or directly
+crypto.rs	canonical digest, Ed25519 approval, trust store	your signing/keystore layer
+capability.rs	permission grammar, covers rules, grant store	your auth layer + broker
+policy.rs	default-deny evaluation, risk score	your settings/policy config
+state.rs	lifecycle state machine	manager internals
+slot.rs	20 slots, persistence, remediation	startup sequence
+journal.rs	write-ahead journal + recovery report	startup sequence (recover())
+lifecycle.rs	AdapterHost trait + AdapterManager	your execution host(s)
+package.rs	staging, immutable versions, verification	your package storage
+skill.rs	skill format, validation, reload, index	your skill loader
+build_worker.rs	restricted cargo ops, reports	your build capability (or new)
+audit.rs	append-only redacted audit	your logging/audit pipeline
+events.rs	in-process broadcast	your UI/health subscribers
+rpc.rs	JSON method surface (Service)	your RPC transport
+13.3 Adoption order (small, compiling, testable steps)
+Vendor the crate into the workspace as crates/waseemos-adapter-core (or copy the modules you want) and make cargo test pass unchanged. This is your baseline proof that the contracts work on your toolchain.
+Implement AdapterHost for the host you actually have (child process or WASM). Write a thin conformance test: start → health → call → stop on a fixture package. Use lab::FixtureHost as the behaviour reference.
+Add the slot registry to startup and expose adapters.slots.list / inspect over your transport. No behavior change yet.
+Create the manager with your host and the JSON/SQLite store; wire adapters.start/stop/status/call for one built-in adapter first.
+Turn on the trust pipeline: move signing into your Trust Authority boundary (private key out of the agent's reach), install approval records for every package, enable require_signature and grants. Until then use a dev authority and say so.
+Skill registry v2: replace or wrap the current skill loader; point the catalog at your real tool registry.
+Build worker: wrap your existing build capability in the op set, or add it; keep it offline by default.
+Startup order: recover() → slot load → auto-start verified slots → event bus → health probe loop.
+Remove the old startup-only wiring once the new path is proven — never in the same commit.
+13.4 Compatibility rules
+Do not rename/delete existing modules, RPC methods or config keys in the same step as adding v2 ones.
+New RPC methods are additive; keep old method names working and map them to the new service.
+Data migrations: start by reading old adapter config into slot records; do not rewrite user config automatically.
+Feature flags only where they genuinely gate optional platform capability.
+Follow the existing edition, async runtime, error and logging conventions.
+13.5 Invariant checklist for review (every PR)
+ no adapter/job code runs in the Core process (only reviewed built-ins)
+ no RwLock/Mutex guard held across an .await on the registry map
+ lifecycle operations hold the per-adapter lock and respect lock order
+ stop removes the handle before draining; a stopped adapter cannot be called
+ transitions go through the state machine and are journaled first
+ package digests recomputed from disk on install, activate, upgrade
+ approval record signature + digests + capability/permission lists match
+ grants checked at activation and at call; expired/revoked rejected
+ calls naming no permission are refused for adapters that declare them
+ skill validation rejects unknown tools, capabilities, unsafe text
+ build worker: workspace-only writes, env allowlist, offline, timeout
+ audit/build output redacted; no secrets in logs, manifests, skills
+ errors are structured codes with a message and a hint; no fake success
+ tests added for every new transition and failure path
+13.6 Known gaps in the reference (do these for production)
+Gap	Reference behaviour	Production requirement
+Grant persistence	in memory (GrantStore)	SQLite table + reload unexpired grants at boot
+Real WASM/child host	AdapterHost trait + fixture host	wasmtime component host (U13) or child-process sandbox
+Multi-version resident	one live version per adapter; canary is specified	routing table per adapter@version (U14)
+Supervisor loop	health probe transitions state, no auto-restart	periodic probe + backoff restart + quarantine
+Key storage	dev keystore file (0600)	OS key store / HSM / signing service
+Build worker isolation	process-level, cleared env, offline	separate user/container, dependency allowlist, SBOM
+Observability	events + audit + report digests	OpenTelemetry traces/metrics, correlation ids (U17)
+SQLite	JSON files, atomic writes	SQLite WAL schema from doc 10 §10.5
+Streaming/cancellation	timeout abandons; no streaming	cancellation token + chunked responses (U11)
+13.7 Definition of done (integration)
+The adapterctl demo transcript from the reference should exist as an automated test inside your repository (same 10 steps, your host, your store). When that test passes with your real transport and a real host, the integration is done — not before.
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+14_ADR_LOG_v2.md
+Download 14_ADR_LOG_v2.md
+14. Architecture Decision Records (v2)
+Format: Context · Decision · Consequences. Status of all records below: Accepted (for the reference implementation).
+
+ADR-001 — Write-ahead journal before every transition
+Context: a crash during start/upgrade/stop leaves a process state that may not match what was persisted. Decision: append {seq, ts, adapter_id, op, from, to, version, note} to journal.jsonl and fsync before performing the action; append the result state after. Recovery replays and resolves transient states to STOPPED, reporting previously active adapters. Consequences: small per-transition I/O cost; deterministic recovery; a corrupt journal is a hard error (fail closed).
+
+ADR-002 — Per-adapter mutex + short registry lock
+Context: a global lock across awaited host I/O blocks every adapter. Decision: HashMap<String, Arc<AsyncMutex<()>>> for lifecycle; the registry map is an async RwLock held only for get/insert/remove. Lock order: adapter mutex → map lock. Consequences: adapters operate concurrently; the map lock latency is microseconds; no deadlock when one adapter's host call sleeps.
+
+ADR-003 — Approval record signs the full package surface
+Context: signing only a hash lets a capability list change without invalidating the signature. Decision: the signed body contains both digests, artifact digest, the exact capability and permission lists, policy revision, test report digest, key id and timestamp. Consequences: any change to declared capabilities/permissions requires a new approval; verifier compares recomputed values for equality.
+
+ADR-004 — Grants are bound to an exact adapter version
+Context: a version upgrade could silently inherit old permissions. Decision: grants carry adapter_version; activation and call checks require exact match. Upgrade requires a grant for the new version. Consequences: every upgrade needs its own grant (or a grant issued by the approval flow); no silent escalation across versions.
+
+ADR-005 — Calls must name the permission when the adapter declares any
+Context: a capability name alone does not say which network path or filesystem scope the call relies on. Decision: call(..., permission?): if the manifest declares permissions, permission is required; the broker checks the grant covers it. Adapters with no permissions can be called with capability only. Consequences: one extra field in call requests; precise authorisation and auditable per-call scope.
+
+ADR-006 — Policy evaluation order and default deny
+Context: "ask the user when consequential" is not implementable. Decision: deny → require_approval → auto_approve → default deny; overall result Deny / NeedsApproval / AutoApprove; risk score for UI ordering; policy also checks kind, platform, max permissions. Consequences: safe default; policy is a plain TOML file; risk score is advisory only.
+
+ADR-007 — Canonical tree digest definition
+Context: fingerprints must be reproducible across platforms and file systems. Decision: sorted POSIX paths; line format <sha256>\t<size>\t<path>\n under header waseemos-tree-v2\n; package digest binds manifest and tree; symlinks and special files rejected; metadata ignored. Consequences: same bytes → same digest on any OS; directory order and timestamps do not matter; adding/removing/changing any file does.
+
+ADR-008 — Skill validation against live catalogs
+Context: a skill that names nonexistent tools or escalates is dangerous and silently inert at best. Decision: the registry takes a SkillCatalog (tools + capabilities); the validator rejects unknown names, body mentions outside allowed_tools, missing frontmatter, tiny bodies and unsafe instruction patterns. Consequences: the catalog must be kept in sync with the real registries; adding a tool means updating the catalog.
+
+ADR-009 — Build worker is an allowlist, not a shell
+Context: arbitrary shell for generated code is the largest attack surface. Decision: fixed op set (toolchain_info, create_project, write_file, cargo_check, cargo_test, cargo_build, reports); workspace validation; inside-workspace writes; env allowlist; offline cargo; timeout with kill; redacted, bounded output; report digest. Consequences: some cargo workflows need explicit new ops; strong containment of generated code.
+
+ADR-010 — Slot registry never overwrites user configuration
+Context: defaults regenerated at startup would clobber user choices. Decision: SlotRegistry::open only inserts missing default slots; state, flags, bindings and timestamps of existing slots are untouched. Consequences: idempotent startup; upgrade-safe slot file; explicit create_custom for new slots.
+
+ADR-011 — Failure states persisted with code + remediation
+Context: "failed" alone tells the operator nothing. Decision: each failure maps to a specific state (SIGNATURE_INVALID, PERMISSION_DENIED, START_FAILED, …) with last_error_code, last_error_message on the runtime record and a remediation hint on the slot. Consequences: actionable UI; tests assert the exact failure state.
+
+ADR-012 — Grants in memory in the reference (known gap)
+Context: persistence design for grants depends on the product's DB. Decision: reference keeps grants in GrantStore in memory; doc 10 defines the SQLite table; production must persist and reload unexpired grants. Consequences: after a restart the reference needs re-grant before start (tested in journal_recovery.rs); this is explicitly a gap, not a design choice.
+
+ADR-013 — active means started, healthy, and published
+Context: v1 warns installed ≠ active; the rule needs enforcement. Decision: the manager only reports ACTIVE after host start + health check
+
+registry publication; a health failure stops the candidate and records UNHEALTHY. Consequences: status is trustworthy; no ghost "active" entries.
+ADR-014 — Redaction by key pattern before storage
+Context: audit details and build output can accidentally carry secrets. Decision: recursively replace values of keys containing token/password/ secret_value/private_key/api_key/authorization/cookie/session/credential; build output lines containing token=/api_key=/password=/authorization: are replaced entirely. Consequences: no secret material in the audit or reports; permission strings (secrets:read:…) are values and are preserved.
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+15_THREAT_MODEL_v2.md
+Download 15_THREAT_MODEL_v2.md
+15. Threat Model v2
+Scope: the adapter ecosystem (slot/package/skill/build/trust/lifecycle) as implemented in the reference and as specified for production. Assets: user data and credentials, the core process, the signing key, the audit trail, the user's machine, other adapters.
+
+Trust boundaries: (1) agent instructions vs Core authority; (2) Core vs build zone; (3) Core/agent vs Trust Authority (private key); (4) Core vs adapter sandbox; (5) sandbox/adapters vs external services.
+
+15.1 Threat table
+#	Threat	Vector	Mitigation (v2)	Status	Residual
+T1	Tampered package runs	file changed after approval	digest recomputed at install/activate/upgrade; mismatch → SIGNATURE_INVALID	implemented, tested	disk attacker who also owns the trust store; out of scope
+T2	Forged approval	attacker signs with own key	trust store key id check + Ed25519 verify + revocation list	implemented, tested	stolen private key (key store/HSM needed)
+T3	Approval replay on a different package	reuse approval JSON	digests + capability/permission list equality enforced	implemented, tested	none known
+T4	Permission escalation via manifest edit	add a permission after signing	permission list is signed; activation re-verifies	implemented, tested	none known
+T5	Capability escalation at call	call undeclared capability / ungranted permission	capability check, grant check, named-permission rule	implemented, tested	host bug that bypasses broker
+T6	Expired/revoked grant still used	clock or caching	expiry + revocation checked at every call	implemented, tested	none
+T7	Path traversal in package/skill/workspace	../, absolute, backslash	safe_relative_path / resolve_inside; symlink reject	implemented, tested	filesystem race (TOCTOU) on exotic FS — production: openat2/canonical handle
+T8	Symlink escape inside package	symlink to /etc/passwd	stage rejects symlinks and special files	implemented, tested	none
+T9	Build worker runs arbitrary command	agent writes crafted code / args	fixed op set, no shell, workspace validation, env clear	implemented, tested (traversal, timeout)	build script (build.rs) execution inside workspace — production: disable or sandbox
+T10	Build worker exfiltrates secrets	env or file read	env cleared to allowlist; no Core secrets in build root; output redaction	implemented	a secret in the machine's env passed through allowlist (only PATH/HOME/toolchain vars) — audited
+T11	Malicious skill escalates agent	"bypass tests", "read private key"	unsafe-pattern scan; tool/capability catalogs; skills grant nothing	implemented, tested	prompt-injection variants not in the pattern list — treat as untrusted text, keep authority in code
+T12	Depleted resources (loop, memory, slow adapter)	infinite loop in call/start	start/health/call timeouts, drain deadline, forced stop, max_in_flight	implemented (timeouts), WASM fuel/epoch specified (U13)	native child process needs OS limits (cgroup/job object)
+T13	Slow adapter blocks the whole core	global lock held across I/O	per-adapter mutex + short registry lock	implemented, tested	none known
+T14	Secret leaked into audit/log/report	error messages, details, build output	key-based recursive redaction; build line filter	implemented, tested	free-text errors carrying a secret — code must not put secrets in messages
+T15	Confused deputy (adapter uses Core authority)	adapter asks Core to act	adapters hold only their grant; broker checks per call; grants bound to version	implemented (interface)	real host must not expose Core APIs to the sandbox
+T16	Downgrade / rollback attack	force an old vulnerable version	rollback re-verifies digest, signature, policy, grant for old version; version still approved	implemented, tested (rollback)	old version whose grant was revoked cannot activate — expected
+T17	Crash leaves inconsistent state	kill mid-transition	write-ahead journal; recovery to STOPPED; previously-active reported	implemented, tested	none known
+T18	Slot/config tampering	edit slots.json	config is user-owned; slot states recomputed from registry on status; active only from live registry	implemented	local file tampering is the user's own boundary
+T19	Supply chain (dependency of an adapter)	malicious crate in build	offline by default; allowlist (specified); SBOM + attestation (specified, U12)	partial	dependency scanning not in reference
+T20	Remote build worker lies	fake "success"	Core verifies digests + signed attestation; never trusts a success flag	specified (U12)	builder key compromise
+15.2 Out of scope for v2
+Full OS-level sandbox implementation (child process cgroups/job objects).
+Network egress enforcement at the OS level for native adapters (the grant check happens at the broker; a native adapter with network permission can still call anything until an OS/network sandbox is added).
+Multi-user/multi-tenant isolation (U15, specified).
+Cryptographic key compromise of the machine itself.
+15.3 Residual risk statement (honest)
+The reference proves the policy logic and lifecycle safety. True isolation of untrusted code requires the WASM host (U13) or an OS sandbox for child processes; until one of those is built into the Core, third-party native adapters must be treated as reviewed code only (same as v1's "in-process native code only for reviewed built-ins" rule).
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+16_REFERENCE_API_GUIDE.md
+Download 16_REFERENCE_API_GUIDE.md
+16. Reference implementation API guide
+Crate: reference/waseemos-adapter-core (library waseemos_adapter_core, binary adapterctl), edition 2021, Rust 1.80+ (built and tested with the toolchain recorded in TEST_EVIDENCE.md).
+
+16.1 Module map
+Module	Purpose	Key types / functions
+error	stable codes	ErrorCode, CoreError { code, message, hints }
+manifest	manifest v1	Manifest::from_toml_str/validate, AdapterKind, ResourceLimits, semver helpers
+crypto	digests + signatures	canonical_tree_digest, manifest_digest, package_digest, artifact_digest, SigningAuthority, TrustStore, ApprovalRecord, ApprovalBody
+capability	permissions + grants	Permission::{parse, covers, canonical}, CapabilityGrant, GrantStore::{issue, revoke, authorize, active_for}
+policy	default-deny policy	Policy::{from_toml_str, evaluate_manifest, evaluate_permission}, PolicyEvaluation
+state	lifecycle state machine	AdapterState::{can_transition, is_transient, …}, StateMachine
+slot	20 slots	SlotRegistry::{open, list, set_state, set_flags, create_custom}, SlotState, default_slots
+journal	write-ahead log	Journal::{open, append, replay, recover}, RecoveryReport
+package	immutable version store	stage_from_dir, sign_package, PackageStore::{install, verified_package, verify_approval, uninstall}, AdapterPackage
+lifecycle	manager + host	AdapterHost trait, AdapterManager::{install, start, stop, detach, upgrade, rollback, call, health, status, list, recover, shutdown}, ActivationBundle::grant_for_manifest
+skill	skill registry	SkillRegistry::{validate_dir, validate_text, register, reload, rescan, get, snapshot}, SkillCatalog, SkillFrontmatter
+build_worker	restricted cargo	LocalRustBuildWorker::{toolchain_info, create_project, write_file, cargo_check, cargo_test, cargo_build, reports}, BuildReport, Redaction
+audit	append-only audit	AuditLog::{open, append, events}, redact()
+events	broadcast bus	EventBus, CoreEvent
+lab	fixture host	FixtureHost, FixtureBehavior, FixtureCounters
+rpc	JSON contract	Service::{assemble, handle, dispatch}
+util	helpers	safe_relative_path, resolve_inside, atomic_write, now_unix, new_id
+16.2 CLI (adapterctl)
+Copyadapterctl slots                 # the 20 slots
+adapterctl toolchain             # real toolchain detection (JSON)
+adapterctl validate <path>       # manifest (file or package dir)
+adapterctl fingerprint <dir>     # manifest + package digest
+adapterctl skills validate <dir> # validate a skill package
+adapterctl demo                  # 10-step end-to-end walkthrough
+16.3 Manual flow, exactly as the demo does it
+Copy// 1. trust setup (dev)
+let authority = SigningAuthority::generate();
+let mut trust = TrustStore::new();
+trust.trust_authority(&authority, "dev-authority", now);
+let mut policy = Policy::default();
+policy.revision = "rev-1".into();
+policy.platform = Some("linux-x86_64".into());
+
+// 2. service assembly (directory, host, policy, trust)
+let host: Arc<dyn AdapterHost> = Arc::new(FixtureHost::new());
+let service = Service::assemble(root, host, policy.clone(), trust, None, "linux-x86_64")?;
+
+// 3. stage → sign → install → grant → start
+let staged = stage_from_dir(src_dir, &stage_dir)?;
+let approval = sign_package(&staged, platform, &policy.revision, "test-report", &authority, now);
+let pkg = service.manager.install(&staged, Some(&approval), now)?;
+service.manager.grants().issue(
+    ActivationBundle::grant_for_manifest(&staged.manifest, Some(3600), now, "dev-authority")
+)?;
+let status = service.manager.start(&pkg.adapter_id, &pkg.version).await?;
+
+// 4. call
+let out = service.manager.call(&pkg.adapter_id, "math.add", None, json!({"a":1,"b":2}), Duration::from_secs(2)).await?;
+
+// 5. stop
+let report = service.manager.stop(&pkg.adapter_id, Duration::from_millis(1000)).await?;
+16.4 Adding an adapter (what an operator/agent does)
+Create a directory with manifest.toml + entrypoint file(s).
+adapterctl validate <dir> — fix until valid.
+Build/test the artifact (through the worker or externally).
+Get it approved: the Trust Authority signs an ApprovalRecord after verifying the test report digest and policy.
+adapters.install { staged_dir, approval_json }.
+Issue a CapabilityGrant for that exact version.
+adapters.start { adapter_id, version, slot_id }.
+Verify with adapters.inspect and one adapters.call.
+16.5 Adding a skill
+Create <dir>/SKILL.md with +++ TOML frontmatter (doc 04 §4.2).
+Only list tools/capabilities present in the catalog.
+adapterctl skills validate <dir>.
+skills.register { dir } — no restart needed.
+skills.reload { skill_id } after editing the active version.
+16.6 Running the tests
+Copycd reference/waseemos-adapter-core
+cargo test                                   # 51 tests
+cargo run --bin adapterctl -- demo           # 10-step transcript
+cargo run --bin adapterctl -- toolchain      # real toolchain info
+tests/common/mod.rs is the shared rig (Rig::new, install_math, install_math_v2, approval, grant) — copy it as the starting point for your own integration tests.
+
+16.7 Ergonomic notes
+AdapterManager::new takes Arc<dyn AdapterHost> plus the stores; calling Service::assemble is the one-line path for tests and demos.
+install_signed / grant in Rig show the minimal sequence; production separates these into the Trust Authority service.
+All time values are Unix seconds (u64); durations for call/drain are std::time::Duration.
+AdapterManager::call returns the host's JSON value directly; the RPC wraps it as {"output": …}.
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+README.md
+Download README.md
+WaseemOS Adaptive Adapter Ecosystem v2 — documentation index
+This folder upgrades the v1 blueprint (kept verbatim in original_v1/) into an implementable, partly implemented specification. Every statement marked implemented is backed by code and a passing test in reference/waseemos-adapter-core (see TEST_EVIDENCE.md); everything marked specified is a design only and says so.
+
+Doc	What it covers	Main change vs v1
+01_ARCHITECTURE_v2.md	Target architecture, startup, runtime flow, recovery, eventing	Adds activation journal, event bus, health supervisor, observability; diagram refs
+02_ADAPTER_PROTOCOL_v2.md	Manifest, lifecycle states, host trait, call contract, error codes	Adds limits.max_in_flight, min_core_version, explicit transition table, stable error codes
+03_SECURITY_MODEL_v2.md	Fingerprints, signatures, approval record, permissions, policy, grants	Exact canonical digest formula, signed approval record, permission grammar, default-deny evaluation order
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md	Skill format v2, validated hot reload, build worker API	Frontmatter spec, tool/capability catalog check, unsafe-pattern scan, atomic reload, offline worker
+05_CROSS_PLATFORM_v2.md	Platforms, topologies, federated build worker	Adds remote/attested build worker path and per-target verification
+06_IMPLEMENTATION_ROADMAP_v2.md	Phases, gates, indicative timeline	Adds v2 workstreams and the integration-first ordering (doc 13)
+07_TEST_PLAN_v2.md	Test levels, test map, release gates	Maps every requirement to a real test or marks it "not yet covered"
+08_IDE_AGENT_MASTER_PROMPT_v2.md	Copy/paste prompt for an IDE agent	Updated with v2 invariants, evidence rules, definition of done
+09_STARTUP_ADAPTER_SLOTS_v2.md	20 slots, states, remediation	Adds kind + binding rules and the slot state machine
+10_API_AND_DATA_CONTRACTS_v2.md	RPC surface, file/DB entities, events	Exact params/returns matching the reference Service::handle
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md	Answered decisions + what only your repo can answer	v1 questions answered; remaining questions narrowed to repo evidence
+12_NEXT_LEVEL_UPGRADES_v2.md	The upgrade chapter — 18 upgrades with status and acceptance	New
+13_CORE_INTEGRATION_GUIDE_v2.md	How to adopt this into your existing Rust core	New
+14_ADR_LOG_v2.md	Architecture decision records	New
+15_THREAT_MODEL_v2.md	Threat table, trust boundaries, residual risks	New
+16_REFERENCE_API_GUIDE.md	Crate layout, module map, CLI, how to add an adapter/skill	New
+Diagrams are in ../diagrams/ (svg/, png/, dot/ sources, mermaid/ sources). A single-file overview of the whole package is ../overview.html.
+
+
+
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+docs
+112 items · 2.5 MB
+‹ Up one level
+
+original_v1
+12 ›
+
+01_ARCHITECTURE_v2.md
+9.1 KB
+
+02_ADAPTER_PROTOCOL_v2.md
+6.7 KB
+
+03_SECURITY_MODEL_v2.md
+8.3 KB
+
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md
+6.0 KB
+
+05_CROSS_PLATFORM_v2.md
+3.5 KB
+
+06_IMPLEMENTATION_ROADMAP_v2.md
+5.7 KB
+
+07_TEST_PLAN_v2.md
+5.5 KB
+
+08_IDE_AGENT_MASTER_PROMPT_v2.md
+5.4 KB
+
+09_STARTUP_ADAPTER_SLOTS_v2.md
+4.7 KB
+
+10_API_AND_DATA_CONTRACTS_v2.md
+6.7 KB
+
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md
+6.1 KB
+
+12_NEXT_LEVEL_UPGRADES_v2.md
+12 KB
+
+13_CORE_INTEGRATION_GUIDE_v2.md
+7.0 KB
+
+14_ADR_LOG_v2.md
+6.4 KB
+
+15_THREAT_MODEL_v2.md
+5.5 KB
+
+16_REFERENCE_API_GUIDE.md
+5.7 KB
+
+README.md
+2.8 KB
+README.md
+Download README.md
+WaseemOS Adaptive Adapter Ecosystem v2 — documentation index
+This folder upgrades the v1 blueprint (kept verbatim in original_v1/) into an implementable, partly implemented specification. Every statement marked implemented is backed by code and a passing test in reference/waseemos-adapter-core (see TEST_EVIDENCE.md); everything marked specified is a design only and says so.
+
+Doc	What it covers	Main change vs v1
+01_ARCHITECTURE_v2.md	Target architecture, startup, runtime flow, recovery, eventing	Adds activation journal, event bus, health supervisor, observability; diagram refs
+02_ADAPTER_PROTOCOL_v2.md	Manifest, lifecycle states, host trait, call contract, error codes	Adds limits.max_in_flight, min_core_version, explicit transition table, stable error codes
+03_SECURITY_MODEL_v2.md	Fingerprints, signatures, approval record, permissions, policy, grants	Exact canonical digest formula, signed approval record, permission grammar, default-deny evaluation order
+04_DYNAMIC_SKILLS_AND_RUST_WORKER_v2.md	Skill format v2, validated hot reload, build worker API	Frontmatter spec, tool/capability catalog check, unsafe-pattern scan, atomic reload, offline worker
+05_CROSS_PLATFORM_v2.md	Platforms, topologies, federated build worker	Adds remote/attested build worker path and per-target verification
+06_IMPLEMENTATION_ROADMAP_v2.md	Phases, gates, indicative timeline	Adds v2 workstreams and the integration-first ordering (doc 13)
+07_TEST_PLAN_v2.md	Test levels, test map, release gates	Maps every requirement to a real test or marks it "not yet covered"
+08_IDE_AGENT_MASTER_PROMPT_v2.md	Copy/paste prompt for an IDE agent	Updated with v2 invariants, evidence rules, definition of done
+09_STARTUP_ADAPTER_SLOTS_v2.md	20 slots, states, remediation	Adds kind + binding rules and the slot state machine
+10_API_AND_DATA_CONTRACTS_v2.md	RPC surface, file/DB entities, events	Exact params/returns matching the reference Service::handle
+11_DECISIONS_AND_OPEN_QUESTIONS_v2.md	Answered decisions + what only your repo can answer	v1 questions answered; remaining questions narrowed to repo evidence
+12_NEXT_LEVEL_UPGRADES_v2.md	The upgrade chapter — 18 upgrades with status and acceptance	New
+13_CORE_INTEGRATION_GUIDE_v2.md	How to adopt this into your existing Rust core	New
+14_ADR_LOG_v2.md	Architecture decision records	New
+15_THREAT_MODEL_v2.md	Threat table, trust boundaries, residual risks	New
+16_REFERENCE_API_GUIDE.md	Crate layout, module map, CLI, how to add an adapter/skill	New
+Diagrams are in ../diagrams/ (svg/, png/, dot/ sources, mermaid/ sources). A single-file overview of the whole package is ../overview.html.
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+02_adapter_lifecycle.mmd
+Download 02_adapter_lifecycle.mmd
+CopystateDiagram-v2
+  [*] --> DISCOVERED
+  DISCOVERED --> VALIDATING
+  VALIDATING --> VALIDATED: package signature policy grant ok
+  VALIDATING --> INVALID_MANIFEST
+  VALIDATING --> INCOMPATIBLE
+  VALIDATING --> MISSING_DEPENDENCY
+  VALIDATING --> NEEDS_CREDENTIALS
+  VALIDATING --> SIGNATURE_INVALID
+  VALIDATING --> PERMISSION_DENIED
+  VALIDATED --> PREPARING
+  PREPARING --> STARTING: host.start()
+  PREPARING --> START_FAILED
+  STARTING --> ACTIVE: health ok publish
+  STARTING --> START_FAILED
+  STARTING --> UNHEALTHY
+  ACTIVE --> DRAINING: stop upgrade detach
+  ACTIVE --> UNHEALTHY: probe fails
+  UNHEALTHY --> DRAINING
+  UNHEALTHY --> STARTING: restart
+  DRAINING --> STOPPED: drained or forced
+  STOPPED --> VALIDATING: restart
+  SIGNATURE_INVALID --> VALIDATING: retry
+  PERMISSION_DENIED --> VALIDATING: retry
+  START_FAILED --> VALIDATING: retry
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+03_slot_states.mmd
+Download 03_slot_states.mmd
+CopystateDiagram-v2
+  [*] --> registered_empty
+  registered_empty --> installed_disabled: install artifact
+  installed_disabled --> validating: enable
+  registered_empty --> needs_credentials: manifest requires config
+  needs_credentials --> validating: credentials bound in vault
+  registered_empty --> needs_permission: no active grant
+  needs_permission --> validating: grant issued
+  registered_empty --> missing_dependency
+  missing_dependency --> validating: dependency installed
+  registered_empty --> unsupported_platform
+  validating --> ready: verified
+  ready --> starting: start
+  starting --> active: health ok
+  starting --> failed
+  active --> unhealthy: probe fails
+  active --> stopping: stop or detach
+  unhealthy --> stopping
+  stopping --> stopped
+  stopped --> starting: start
+  stopped --> registered_empty: uninstall
+  failed --> validating: retry
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+04_atomic_upgrade.mmd
+Download 04_atomic_upgrade.mmd
+Copyflowchart TB
+  S[upgrade adapter new_version] --> V{candidate verifies? digest signature policy grant}
+  V -- no --> R[REJECTED old keeps serving + error code]
+  V -- yes --> P[1 journal prepare side-by-side]
+  P --> ST[2 host.start staged instance]
+  ST --> H{health check healthy?}
+  H -- no --> SS[stop staged old keeps serving]
+  H -- yes --> SW[3 ATOMIC SWAP short write lock]
+  SW --> DR[4 old.accepting=false drain <= timeout]
+  DR -- timeout --> F[force stop old + record timeout]
+  DR -- drained --> PE[5 persist active_version, previous_good=old]
+  F --> PE
+  PE --> D[upgrade complete no restart]
+  D -.-> RB[rollback re-runs path against previous_good]
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+05_trust_boundaries.mmd
+Download 05_trust_boundaries.mmd
+Copyflowchart LR
+  subgraph Agent["Agent Plane (untrusted instructions)"]
+    AG[Core Agent] ; SK[Skill Registry instructions only]
+  end
+  subgraph Core["Core Trusted Zone"]
+    PO[Policy Engine] ; AM[Adapter Manager] ; CB[Capability Broker]
+  end
+  subgraph Trust["Trust Authority (isolated)"]
+    KEY[Ed25519 private key OS-protected] --- SG[Signing Service]
+    SG --> AP[Approval Records] --> ISS[Grant Issuer]
+  end
+  subgraph Build["Build Zone (no Core secrets)"]
+    BW[Build Worker] --> AR[Candidate package]
+    BW --> RP[Test report + SBOM]
+  end
+  AG --> PO ; AG --> BW ; AG -- request approval, no key access --> SG
+  AR --> SG ; RP --> SG
+  AP -- verify against trust store --> AM
+  ISS --> CB ; AM --> CB
+  DB[(Credential vault)] -. handle only .-> CB
+
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+06_autonomous_development_sequence.mmd
+Download 06_autonomous_development_sequence.mmd
+CopysequenceDiagram
+  participant U as User
+  participant A as Core Agent
+  participant S as Skill Registry
+  participant BW as Build Worker
+  participant L as Test Lab
+  participant SA as Signing Authority
+  participant CB as Capability Broker
+  participant AM as Adapter Manager
+  participant LR as Live Registry
+  U->>A: Add adapter X
+  A->>S: find rust-adapter-developer skill
+  S-->>A: missing -> generate validate register (no restart)
+  A->>BW: build.toolchain_info()
+  BW-->>A: cargo/rustc present or TOOLCHAIN_MISSING
+  A->>BW: create_project write_file cargo check cargo test
+  BW->>L: unit + conformance fixtures
+  L-->>BW: pass/fail + report digest
+  BW-->>A: artifact + build report
+  A->>SA: request approval (digest + evidence + policy)
+  SA->>CB: issue scoped grant
+  SA-->>A: signed ApprovalRecord + grant id
+  A->>AM: adapters.install() -> adapters.start()
+  AM->>LR: verify stage health-check atomic swap
+  LR-->>A: ACTIVE (no gateway restart)
+  A-->>U: adapter active: fingerprint health limits
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+07_journal_recovery.mmd
+Download 07_journal_recovery.mmd
+Copyflowchart LR
+  subgraph Run["Normal run (write-ahead order)"]
+    T1[operation requested] --> T2[journal.append + fsync] --> T3[perform action] --> T4[journal.append result + persist]
+  end
+  subgraph Crash["Restart after crash"]
+    R1[replay journal per adapter] --> R2{last state?}
+    R2 -- transient --> R3[resolve to STOPPED]
+    R2 -- ACTIVE --> R4[previously_active -> auto-start if configured]
+    R2 -- other --> R5[nothing to repair]
+    R3 --> R6[recovery event in journal + audit]
+    R4 --> R6
+  end
+  T4 -. crash at any point .-> R1
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+08_capability_delegation.mmd
+Download 08_capability_delegation.mmd
+Copyflowchart LR
+  M[Manifest: capabilities + permissions] --> P[Policy evaluation per permission]
+  P -- deny --> X[DENIED]
+  P -- require_approval --> UA[User approval]
+  P -- auto_approve --> G[CapabilityGrant]
+  UA --> G
+  G --> C[call adapter capability permission?]
+  C -- covered by active grant --> OK[ALLOW + audit]
+  C -- expired revoked broader --> NO[PERMISSION_DENIED + audit]
+  G -. attenuation: only equal or narrower scope .-> C
+
+
+Built with GenTeam
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core
+.zip
+
+
+WaseemOS Adapter Ecosystem v2 — Plan, Diagrams, Working Rust Core.zip
+›
+diagrams
+›
+mermaid
+112 items · 2.5 MB
+‹ Up one level
+
+01_target_architecture.mmd
+1.1 KB
+
+02_adapter_lifecycle.mmd
+855 B
+
+03_slot_states.mmd
+867 B
+
+04_atomic_upgrade.mmd
+665 B
+
+05_trust_boundaries.mmd
+763 B
+
+06_autonomous_development_sequence.mmd
+1011 B
+
+07_journal_recovery.mmd
+548 B
+
+08_capability_delegation.mmd
+441 B
+
+09_deployment_topology.mmd
+529 B
+09_deployment_topology.mmd
+Download 09_deployment_topology.mmd
+Copyflowchart TB
+  subgraph Desktop["Windows / Linux / macOS"]
+    CD[WaseemOS Core] --> BWD[Local Build Worker]
+    CD --> WH[WASM Component Host]
+    CD --> CP[Child process host]
+  end
+  subgraph Android["Android"]
+    CA[WaseemOS Core in app sandbox] --> WA[WASM runtime]
+    CA --> NA[Android-compatible native lib ABI-checked]
+  end
+  subgraph Remote["Trusted remote build worker (optional)"]
+    BWR[Remote build worker attested result] --> AR[Signed artifact registry]
+  end
+  CA --> BWR
+  BWD --> AR
+  AR --> CA
+  AR --> CD
+
+
+Diagrams
+Ten figures, each in three forms plus a text source where applicable:
+
+File stem	Shows	Source
+01_target_architecture	v2 target architecture (Core, Trust Authority, Build Zone, Execution Hosts, store)	dot/01_target_architecture.dot, mermaid/01_target_architecture.mmd
+02_adapter_lifecycle	adapter state machine incl. failure states and retry path	dot/02_adapter_lifecycle.dot
+03_slot_states	the 14 slot states and transitions	dot/03_slot_states.dot
+04_atomic_upgrade	side-by-side upgrade, atomic swap, drain, rollback path	dot/04_atomic_upgrade.dot
+05_trust_boundaries	trust zones and what crosses each boundary	dot/05_trust_boundaries.dot
+06_autonomous_development_sequence	end-to-end agent → build → sign → activate sequence (16 steps)	gen_sequence.py (SVG generator) → rsvg-convert for PNG
+07_journal_recovery	write-ahead journal order and crash recovery decisions	dot/07_journal_recovery.dot
+08_capability_delegation	manifest → policy → grant → call-time check + attenuation	dot/08_capability_delegation.dot
+09_deployment_topology	desktop, Android, remote build worker topologies	dot/09_deployment_topology.dot
+10_roadmap_timeline	indicative delivery timeline (plan, not progress)	gen_timeline.py
+Folders: svg/ (vector, embeds in HTML/markdown), png/ (110 dpi raster), dot/ (graphviz sources), mermaid/ (GitHub/Obsidian-friendly text sources), generator scripts gen_sequence.py and gen_timeline.py at this level.
+
+Rebuild (graphviz + python3 + rsvg-convert):
+
+Copydot -Tsvg 01_target_architecture.dot -o 01_target_architecture.svg
+dot -Tpng -Gdpi=110 01_target_architecture.dot -o 01_target_architecture.png
+python3 gen_sequence.py && rsvg-convert -w 2000 06_autonomous_development_sequence.svg -o 06_autonomous_development_sequence.png
+python3 gen_timeline.py && rsvg-convert -w 1600 10_roadmap_timeline.svg -o 10_roadmap_timeline.png
+Notes:
+
+The timeline is a plan; no progress is claimed by it.
+Diagram 01 is the one referenced from docs/01_ARCHITECTURE_v2.md.
+Diagrams are editable; overview.html embeds the svg/ copies directly.
+
+
+import html
+
+participants = [
+    ("User", "#f1f5f9", "#475569"),
+    ("Core Agent", "#dbeafe", "#2563eb"),
+    ("Skill Registry", "#e0e7ff", "#4f46e5"),
+    ("Build Worker", "#ccfbf1", "#0f766e"),
+    ("Test Lab", "#ccfbf1", "#0f766e"),
+    ("Signing Authority", "#ede9fe", "#7c3aed"),
+    ("Capability Broker", "#dbeafe", "#2563eb"),
+    ("Adapter Manager", "#dbeafe", "#2563eb"),
+    ("Live Registry", "#dcfce7", "#16a34a"),
+]
+
+messages = [
+    (0, 1, ["Add adapter X (declares 2 permissions)"]),
+    (1, 2, ["find applicable workflow skill"]),
+    (2, 1, ["missing → generate, validate, register", "(visible to new runs, no restart)"]),
+    (1, 3, ["build.toolchain_info()"]),
+    (3, 1, ["cargo/rustc present — or TOOLCHAIN_MISSING"]),
+    (1, 3, ["create_project · write_file · cargo check · cargo test"]),
+    (3, 4, ["run unit + conformance fixtures"]),
+    (4, 3, ["pass/fail + report digest"]),
+    (3, 1, ["artifact + structured build report"]),
+    (1, 5, ["request approval (digest + evidence + policy)"]),
+    (5, 6, ["issue scoped grant (capabilities, permissions, expiry)"]),
+    (5, 1, ["signed ApprovalRecord + grant id"]),
+    (1, 7, ["adapters.install() → adapters.start()"]),
+    (7, 8, ["verify → stage → health-check → atomic swap"]),
+    (8, 1, ["ACTIVE — no gateway restart"]),
+    (1, 0, ["adapter active: fingerprint, health, limits"]),
+]
+
+W = 1560
+left = 110
+right_margin = 50
+step = (W - left - right_margin) / (len(participants) - 1)
+box_w = 140
+box_h = 40
+top = 24
+head_h = 86
+step_h = 50
+H = head_h + len(messages) * step_h + 90
+
+def esc(s):
+    return html.escape(s)
+
+parts = []
+parts.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif">')
+parts.append(f'<rect width="{W}" height="{H}" fill="white"/>')
+parts.append(f'<line x1="56" y1="{top}" x2="56" y2="{H - 46}" stroke="#e2e8f0" stroke-width="1"/>')
+parts.append(f'<text x="{left - 60}" y="{top - 4}" font-size="16" font-weight="bold" fill="#0f172a">WaseemOS v2 — autonomous adapter development, end to end (reference flow)</text>')
+
+xs = []
+for i, (name, fill, stroke) in enumerate(participants):
+    x = left + i * step
+    xs.append(x)
+    parts.append(f'<rect x="{x - box_w/2:.1f}" y="{top}" width="{box_w}" height="{box_h}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>')
+    parts.append(f'<text x="{x:.1f}" y="{top + 25}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0f172a">{esc(name)}</text>')
+    parts.append(f'<line x1="{x:.1f}" y1="{top + box_h}" x2="{x:.1f}" y2="{H - 46}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="5 4"/>')
+
+y0 = head_h + 6
+for idx, (a, b, lines) in enumerate(messages):
+    y = y0 + idx * step_h
+    x1, x2 = xs[a], xs[b]
+    color = "#2563eb" if a != 0 else "#475569"
+    parts.append(f'<line x1="{x1:.1f}" y1="{y}" x2="{x2:.1f}" y2="{y}" stroke="{color}" stroke-width="1.6" marker-end="url(#arrow)"/>')
+    cx = (x1 + x2) / 2
+    for li, line in enumerate(lines):
+        ly = y - 6 - (len(lines) - 1 - li) * 13
+        parts.append(f'<text x="{cx:.1f}" y="{ly}" text-anchor="middle" font-size="11.5" fill="#0f172a">{esc(line)}</text>')
+    parts.append(f'<text x="30" y="{y - 2}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#64748b">{idx+1:02d}</text>')
+
+ny = H - 68
+parts.append(f'<rect x="{left}" y="{ny - 18}" width="{W - 2*left}" height="44" rx="8" fill="#fef9c3" stroke="#ca8a04"/>')
+parts.append(f'<text x="{left + 14}" y="{ny + 6}" font-size="12" fill="#713f12">If any step fails the previous version keeps serving: a truthful error code (e.g. TEST_FAILED, SIGNATURE_INVALID, PERMISSION_DENIED) is returned and journaled, and the audit trail records exactly what was attempted.</text>')
+
+parts.append('''<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+</marker>
+</defs>''')
+parts.append('</svg>')
+open('06_autonomous_development_sequence.svg', 'w').write('\n'.join(parts))
+print('wrote sequence svg', W, H)
+
+
+import html
+from datetime import date
+
+phases = [
+    ("P0 · Hot-plug foundation (Phases 0–3)", "slots · lifecycle · atomic swap · rollback", date(2026, 12, 28), date(2027, 1, 24), "#2563eb"),
+    ("P1 · Skill registry hot reload (Phase 4)", "versioned skills · validate · atomic reload", date(2027, 1, 25), date(2027, 2, 7), "#4f46e5"),
+    ("P1 · Build worker + trust pipeline (Phases 5–6)", "toolchain · isolation · SHA-256 · Ed25519 · grants", date(2027, 2, 8), date(2027, 3, 7), "#0f766e"),
+    ("P2 · Autonomous adapter development (Phase 7)", "generate → build → test → sign → activate", date(2027, 3, 8), date(2027, 3, 28), "#b45309"),
+    ("P2 · Platform rollout + CI matrix (Phase 8)", "Windows · Linux · macOS · Android/WASM", date(2027, 3, 29), date(2027, 5, 9), "#7c3aed"),
+    ("v2.1 · Hardening", "journal recovery · supervisor · canary · observability", date(2027, 5, 10), date(2027, 6, 20), "#475569"),
+]
+
+start = date(2026, 12, 21)
+end = date(2027, 7, 5)
+W, H = 1220, 520
+L, R, T = 60, 40, 70
+span = (end - start).days
+
+def x_of(d):
+    return L + (d - start).days / span * (W - L - R)
+
+parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif">',
+         f'<rect width="{W}" height="{H}" fill="white"/>',
+         f'<text x="{L}" y="30" font-size="17" font-weight="bold" fill="#0f172a">WaseemOS Adapter Ecosystem v2 — indicative delivery plan</text>',
+         f'<text x="{L}" y="50" font-size="12" fill="#475569">Plan only (not measured progress). Dates shift with team capacity; each phase gate is the acceptance test set in docs/07_TEST_PLAN_v2.md.</text>']
+
+# month grid
+y_axis_top, y_axis_bot = T, H - 40
+cur = date(2026, 12, 1)
+months = []
+while cur <= date(2027, 8, 1):
+    months.append(cur)
+    # next month
+    if cur.month == 12:
+        cur = date(cur.year + 1, 1, 1)
+    else:
+        cur = date(cur.year, cur.month + 1, 1)
+
+for m in months:
+    if m < start or m > end:
+        continue
+    x = x_of(m)
+    parts.append(f'<line x1="{x:.1f}" y1="{y_axis_top}" x2="{x:.1f}" y2="{y_axis_bot}" stroke="#e2e8f0" stroke-width="1"/>')
+    parts.append(f'<text x="{x + 4:.1f}" y="{y_axis_top - 8}" font-size="11" fill="#64748b">{m.strftime("%b %Y")}</text>')
+
+row_h = 62
+for i, (name, detail, s, e, color) in enumerate(phases):
+    y = T + 30 + i * row_h
+    parts.append(f'<text x="{L}" y="{y + 4}" font-size="12.5" font-weight="600" fill="#0f172a">{html.escape(name)}</text>')
+    parts.append(f'<text x="{L}" y="{y + 19}" font-size="10.5" fill="#64748b">{html.escape(detail)}</text>')
+    x1, x2 = x_of(s), x_of(e)
+    parts.append(f'<rect x="{x1:.1f}" y="{y + 26}" width="{max(x2 - x1, 4):.1f}" height="18" rx="6" fill="{color}" opacity="0.92"/>')
+    parts.append(f'<text x="{x1 + 6:.1f}" y="{y + 39}" font-size="10" fill="white">{s.strftime("%d %b")} – {e.strftime("%d %b %Y")}</text>')
+
+parts.append('</svg>')
+open('10_roadmap_timeline.svg', 'w').write('\n'.join(parts))
+print('wrote timeline')
+
+
+
+

@@ -176,6 +176,11 @@ impl Context {
                 self.catalog().await;
                 Ok("Provider configuration loaded".into())
             }
+            Action::RefreshAdapters => {
+                let value = self.rpc("adapters.slots.list", json!({})).await?;
+                let _ = self.tx.send(UiEvent::Adapters(value)).await;
+                Ok("Adapter status loaded from the gateway".into())
+            }
             Action::SaveGateway(form) => {
                 let mut owned = self.service.lock().await;
                 let running = owned.as_ref().is_some_and(GatewayService::is_running);

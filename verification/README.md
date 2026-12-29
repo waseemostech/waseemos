@@ -1,6 +1,6 @@
 # Verification records
 
-This directory holds the repository?s committed JSON evidence. Historical records remain explicitly historical; their recorded test runs do not imply that the same checks passed on the current commit. `branding-provenance.json` records the original branding asset hashes.
+This directory holds the repository's JSON evidence. Historical records remain explicitly historical; their recorded test runs do not imply that the same checks passed on the current commit. `branding-provenance.json` records the original branding asset hashes.
 
 ## Repository audits
 
@@ -9,6 +9,9 @@ This directory holds the repository?s committed JSON evidence. Historical record
 - [TUI, CLI and Web UI control verification evidence](verification-ui-controls-2026-12-27.json)
 - [Real-browser Web UI acceptance and native feature verification](verification-ui-acceptance-2026-12-27.json)
 - [Gateway concurrency and shutdown stress verification](verification-gateway-stress-2026-12-27.json)
+- [Phase 3 source-backed adapter slot catalog verification](verification-p3-slot-catalog-2026-12-28.json)
+- [Adapter trust, package store and CLI verification](verification-p4-trust-primitives-2026-12-28.json)
+- [Restricted WASI host, CLI execution and authenticated Gateway invocation](verification-p5-wasi-host-2026-12-29.json)
 - [Documentation and source consistency verification](verification-docs-sync-2026-12-27.json)
 
 ## Workspace and release

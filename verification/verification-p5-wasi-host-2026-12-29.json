@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "verification_id": "p5-wasi-host-2026-12-29",
+  "date": "2026-12-29",
+  "scope": "Restricted Wasmtime WASI Preview 1 one-shot host, exact-permission checks, bounded execution, package CLI integration and authenticated Gateway invocation. No persistent adapter lifecycle, slot binding, or WASI network/service capability bridge.",
+  "toolchain": {
+    "rustc": "1.99.1",
+    "cargo": "1.99.1",
+    "guest_target": "wasm32-wasip1"
+  },
+  "checks": [
+    {
+      "command": "cargo test -p waseemos-adapters --lib --offline",
+      "status": "passed",
+      "unit_tests_passed": 11,
+      "unit_tests_failed": 0
+    },
+    {
+      "command": "cargo test -p waseemos-cli --test adapter_packages_cli --offline",
+      "status": "passed",
+      "unit_tests_passed": 1,
+      "unit_tests_failed": 0,
+      "notes": "Real CLI trusts a fixture signer, installs its signed Wasm, invokes it, confirms JSON output, and detects post-install tampering."
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test adapter_slots --offline",
+      "status": "passed",
+      "unit_tests_passed": 2,
+      "unit_tests_failed": 0,
+      "notes": "Includes unauthenticated rejection and authenticated WebSocket invocation of the approved one-shot WASI package."
+    },
+    {
+      "command": "cargo test -p waseemos-gateway --test protocol_sync --offline",
+      "status": "passed",
+      "unit_tests_passed": 3,
+      "unit_tests_failed": 0,
+      "notes": "49-method table matches protocol source, README table, and live socket behavior."
+    },
+    {
+      "command": "cargo clippy -p waseemos-adapters -p waseemos-cli -p waseemos-gateway --all-targets --all-features --offline -- -D warnings",
+      "status": "passed"
+    },
+    {
+      "command": "cargo build -p waseemos-cli --offline",
+      "status": "passed"
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "passed"
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "status": "passed",
+      "notes": "7 Markdown files, 91 links, 49 live WS methods, 3 open backlogs, 31 JSON evidence files."
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed",
+      "notes": "Only existing CRLF normalization warnings for edited Cargo manifests."
+    },
+    {
+      "command": "rustup target list --installed",
+      "status": "passed",
+      "notes": "wasm32-wasip1 installed alongside x86_64-pc-windows-msvc."
+    }
+  ],
+  "coverage": [
+    "real binary WASI module execution over bounded JSON stdin/stdout",
+    "signed package trust and exact-version grant authorization before each invocation",
+    "fuel exhaustion failure",
+    "memory, table, module, input and output bounds",
+    "rejected network, blocking poll_oneoff, and non-WASI imports",
+    "authenticated Gateway WebSocket invocation and unauthenticated denial",
+    "compiled-module cache bounded to eight package digests",
+    "tamper detection before Gateway invocation",
+    "protocol/README synchronization for all 49 live WebSocket methods"
+  ],
+  "limitations": [
+    "Host has no network, credential, or filesystem capability bridge; it cannot yet connect a package to external services.",
+    "No persistent adapter start/stop state, mutable slot binding, lifecycle journal, upgrade or rollback.",
+    "Cross-platform runtime CI was not run; this evidence is from Windows rustc 1.99.1.",
+    "Full workspace test suite was not rerun for this increment."
+  ],
+  "source_sha256": {
+    "Cargo.toml": "9e548c809571a85f7b4a1658b87fafc5cd48fed591055b9939a65bfe820bdcb9",
+    "Cargo.lock": "12a1ada4931523eac42fb8c5b0495c3d6e3f96adfe23c72ff14f851e363443b7",
+    "rust-toolchain.toml": "b4be7e2e2410ba99dd67cc8eafc09e46ec1752670aaec8d9c0cb5f84ac2b0544",
+    "crates/waseemos-adapters/Cargo.toml": "5ecdd20afb5077261548342a866cf7821f988648fcceff570d72515e8af79fd9",
+    "crates/waseemos-adapters/src/lib.rs": "f0ac9cb40f4f3e757966db3fb151301cbd674a330c2f229d9f369708e5b4b647",
+    "crates/waseemos-adapters/src/store.rs": "e0932abc581313f61782641ec67fd81f28099f30d455168d23cba6eb23f2bf98",
+    "crates/waseemos-adapters/src/package_store.rs": "714e1263d36d03744a859e37d8477cbc900ae85617e4fd144ac400772ad9d9a5",
+    "crates/waseemos-adapters/src/wasm_host.rs": "7c0a50e30d669ed60e4f6624a78f7c7b9b4fb900f7038620cc9a39d4f7496013",
+    "crates/waseemos-cli/Cargo.toml": "1666aa8f900eaa5958cfa57f68ee8f7792cc34791e32c74582f096f43a1f636b",
+    "crates/waseemos-cli/src/main.rs": "648ca95446a3ea7c3448e2293ae2ea0a1cce5989e5e512eede9a6ebe997d1ee4",
+    "crates/waseemos-cli/tests/adapter_packages_cli.rs": "929887905b545d17e0df5e86a5570677481b08bcdc9c59756da5d3e032ffb74b",
+    "crates/waseemos-gateway/Cargo.toml": "1c055165526ea0a1ab47d2890345f8e9ab85ebb39ae46cfaf2754cd9976af43a",
+    "crates/waseemos-gateway/src/protocol.rs": "f23c61872a55b0ba2294799c0d3bffa0a53663130eca4fccfdd0c63496b131c3",
+    "crates/waseemos-gateway/src/runtime.rs": "f50ca1d198440ff6b6dd39c633a89953db69ce70272e98c5d284e9aa9a8b8f8f",
+    "crates/waseemos-gateway/src/ws_handler.rs": "9c3f80082d1079c4d501e6edd2c0a6363056c9229b7501ed97ee0817325c22a2",
+    "crates/waseemos-gateway/tests/adapter_slots.rs": "a264906f9483285b9795f2c3a2aa056f279a81618a532c1648ea01fb71e4df1c",
+    "crates/waseemos-gateway/tests/protocol_sync.rs": "bc1dd8fb2ae27542b93490bb532a0a3b97abebbc16d6e76e1f48c2ba9931f70b"
+  }
+}

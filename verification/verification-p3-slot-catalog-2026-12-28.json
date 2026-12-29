@@ -1,0 +1,156 @@
+{
+  "schema_version": "waseemos-verification-v1",
+  "title": "Phase 3 authenticated source-backed adapter slot catalog",
+  "date_utc": "2026-12-28T17:05:17Z",
+  "reconstructed": false,
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "python": "Python 3.14.7",
+    "os": "Windows"
+  },
+  "source_identity": {
+    "git_present": true,
+    "commit_sha": "aebe08c03f86d48dacea6edc0947e346c9820631",
+    "dirty": true,
+    "identity_basis": "working tree based on commit_sha; key changed source and contract files are listed below by SHA-256",
+    "key_files_sha256": {
+      "crates/waseemos-gateway/src/adapter_slots.rs": "0a603d35d74df1eac93a76bc9c5613307b702573d60666e7145092f056029249",
+      "crates/waseemos-gateway/src/protocol.rs": "ebe59c3953924780b89588369f289ecd4bf409be11008f00796cff15079af3ab",
+      "crates/waseemos-gateway/src/ws_handler.rs": "05de5841680315ab59914bf600083bf0afb31b20c8208e0ffc1c31b86b7cf2a5",
+      "crates/waseemos-gateway/tests/adapter_slots.rs": "f2f8032b90c7b1f97d2f486bcd3b3ac9a39a1a9ec5bfa04d3b5eb3cdbba147c6",
+      "crates/waseemos-gateway/tests/channels_lifecycle.rs": "41b3cd31cbedf47cece75bd9c89124ce5edccac9c6dbe330a4b59749fa2fb5ab",
+      "crates/waseemos-cli/src/main.rs": "0cbdaac2e72f2c15ea1ad1dacb051f0b42d797b3a6c3fe10f4c4af7f5657cdca",
+      "README.md": "5a096f015e8b93c6871cb73a68b904821b35eeae4e77638c39b9eb899638cc69",
+      "WORK.md": "6a1b5013774c44274ee676f885ebd1639c69ba43bcb6ca9d32f369b56ce6b799",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/17_PHASE_3_SLOT_CATALOG_CONTRACT.md": "18c52d6f9d0464026013df567788e3c486f86c67331414d8186db8150f52c75c",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/06_IMPLEMENTATION_ROADMAP.md": "a1fff762ce903b75538abcfa3577c0ad3d335932a68ed382b3e4e01235110f77",
+      "WaseemOS_Autonomous_Adapter_Ecosystem/README.md": "6482a7afc551004d266b26408bde391766497fd0c69ace4dbb044869b1406dbc"
+    }
+  },
+  "implementation": {
+    "rpc_method": "adapters.slots.list",
+    "authenticated": true,
+    "read_only": true,
+    "schema_version": 1,
+    "slot_count": 23,
+    "source_classes": [
+      "channel",
+      "agent_tool",
+      "missing"
+    ],
+    "runtime_facts": [
+      "implemented",
+      "available",
+      "configured",
+      "enabled",
+      "connected",
+      "platform_supported"
+    ],
+    "cli": [
+      "waseemos adapters slots list",
+      "waseemos adapters slots list --json"
+    ],
+    "persistence_added": false,
+    "allowed_source_classes": [
+      "channel",
+      "agent_tool",
+      "gateway_transport",
+      "missing"
+    ]
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "duration_secs": 2.7910533
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "exit_code": 0,
+      "duration_secs": 632.147678,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "counts": {
+        "suites": 61,
+        "passed": 403,
+        "failed": 0,
+        "ignored": 7
+      },
+      "required_for_pass": true
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit_code": 0,
+      "duration_secs": 59.8806946,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "note": "Clippy had no denied warnings. Cargo printed its existing future-incompatibility notice for proc-macro-error2 v2.0.1.",
+      "required_for_pass": true
+    },
+    {
+      "command": "cargo build --workspace --all-targets --locked",
+      "exit_code": 0,
+      "duration_secs": 2.5326919,
+      "environment": {
+        "CARGO_PROFILE_DEV_DEBUG": "0",
+        "CARGO_PROFILE_TEST_DEBUG": "0"
+      },
+      "required_for_pass": true
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "duration_secs": 0.4355668,
+      "counts": {
+        "documents": 7,
+        "relative_links": 90,
+        "live_ws_methods": 48,
+        "open_backlog_items": 3,
+        "organized_json_evidence_files": 30
+      }
+    },
+    {
+      "command": "python -m unittest scripts.tests.test_verify_docs",
+      "exit_code": 0,
+      "required_for_pass": true,
+      "duration_secs": 0.7927796,
+      "counts": {
+        "passed": 9,
+        "failed": 0
+      }
+    },
+    {
+      "command": "target/debug/waseemos.exe adapters slots list --help",
+      "exit_code": 0,
+      "scope_proven": "Clap exposes the nested adapters slots list command and --json option.",
+      "required_for_pass": false
+    }
+  ],
+  "focused_coverage": [
+    "catalog has exactly 23 stable unique IDs and maps all seven network ChannelKinds",
+    "generic WebSocket slot remains not_implemented; metadata-only Matrix is not treated as an adapter",
+    "real WebSocket rejects unauthenticated catalog requests and validates source filters",
+    "real WebSocket response omits gateway token, channel password and configured URL path",
+    "local BlueBubbles fixture verifies connected then stopped state from ChannelManager",
+    "CLI renderer displays code, availability, configured, enabled, connected and platform facts without inventing missing values"
+  ],
+  "scope_limits": [
+    "No live external messaging account delivery or external service login was performed.",
+    "The catalog does not install packages or persist adapter slot state.",
+    "The gateway WebSocket transport is not reported as a generic WebSocket adapter."
+  ],
+  "artifacts": {
+    "cli_binary": {
+      "path": "target/debug/waseemos.exe",
+      "bytes": 116832768,
+      "sha256": "fa714414c4cd896c603e96a404f9039176cd11548f5fa2b9255f0a0020712041"
+    }
+  }
+}

@@ -31,6 +31,7 @@ export function navigate(view) {
     overview: "Overview",
     providers: "AI providers",
     plugins: "Plugins",
+    adapters: "Adapters & connections",
     automation: "Automation",
     files: "Workspace files",
     activity: "Activity",

@@ -19,6 +19,7 @@ import {
 import { initAutomation, loadJobs } from "./features/automation.js";
 import { initFiles, loadFiles } from "./features/files.js";
 import { initSettings, loadConfig } from "./features/settings.js";
+import { initAdapters, loadAdapters } from "./features/adapters.js";
 initShell();
 const gateway = new Gateway();
 let generation = 0,
@@ -29,6 +30,7 @@ initPlugins(gateway);
 initAutomation(gateway);
 initFiles(gateway);
 initSettings(gateway);
+initAdapters(gateway);
 for (const button of document.querySelectorAll("#navigation [data-view]"))
   button.onclick = () => navigate(button.dataset.view);
 for (const button of document.querySelectorAll("[data-go]"))
@@ -65,6 +67,7 @@ async function connect(credentials = gateway.credentials, showError = true) {
     if (state.view === "files") await loadFiles();
     if (state.view === "settings") await loadConfig();
     if (state.view === "plugins") await loadPlugins();
+    if (state.view === "adapters") await loadAdapters();
     if (current !== generation) return;
     $("auth-dialog").close();
     log("Authenticated connection to gateway established");
@@ -145,12 +148,13 @@ window.addEventListener("view-changed", async (event) => {
     if (event.detail === "files") await loadFiles();
     if (event.detail === "settings") await loadConfig();
     if (event.detail === "plugins") await loadPlugins();
+    if (event.detail === "adapters") await loadAdapters();
   } catch (error) {
     toast(error.message, true);
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.altKey && /^[1-8]$/.test(event.key)) {
+  if (event.altKey && /^[1-9]$/.test(event.key)) {
     event.preventDefault();
     navigate(
       [
@@ -162,6 +166,7 @@ document.addEventListener("keydown", (event) => {
         "files",
         "activity",
         "settings",
+        "adapters",
       ][Number(event.key) - 1],
     );
   }
@@ -171,6 +176,7 @@ setInterval(async () => {
   polling = true;
   try {
     await refreshStatus(gateway);
+    if (state.view === "adapters") await loadAdapters();
   } catch {
   } finally {
     polling = false;
@@ -201,6 +207,7 @@ if (
     "files",
     "activity",
     "settings",
+    "adapters",
   ].includes(requested)
 )
   navigate(requested);

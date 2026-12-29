@@ -142,6 +142,21 @@ async fn channels_start_stop_logout_and_persistence_over_real_ws() {
     assert_eq!(started["result"]["already_running"], false);
     assert_eq!(started["result"]["persisted"], true);
 
+    let slots = rpc(&mut socket, "slot-live", "adapters.slots.list", json!({})).await;
+    assert_eq!(slots["ok"], true, "{slots}");
+    let bluebubbles_slot = slots["result"]["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|slot| slot["id"] == "bluebubbles")
+        .unwrap();
+    assert_eq!(bluebubbles_slot["configured"], true);
+    assert_eq!(bluebubbles_slot["enabled"], true);
+    assert_eq!(bluebubbles_slot["available"], true);
+    assert_eq!(bluebubbles_slot["connected"], true);
+    assert_eq!(bluebubbles_slot["reason"], "ready");
+    assert!(!slots.to_string().contains("bb-secret"));
+
     // Disk config now persists enabled=true.
     let on_disk = waseemos_config::io::load_config(&config_path).unwrap();
     assert!(on_disk.channels.bluebubbles.enabled);
@@ -211,6 +226,23 @@ async fn channels_start_stop_logout_and_persistence_over_real_ws() {
         .find(|r| r["channel"] == "bluebubbles")
         .unwrap();
     assert_eq!(row["connected"], false);
+    let slots = rpc(
+        &mut socket,
+        "slot-stopped",
+        "adapters.slots.list",
+        json!({}),
+    )
+    .await;
+    let bluebubbles_slot = slots["result"]["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|slot| slot["id"] == "bluebubbles")
+        .unwrap();
+    assert_eq!(bluebubbles_slot["available"], true);
+    assert_eq!(bluebubbles_slot["enabled"], false);
+    assert_eq!(bluebubbles_slot["connected"], false);
+    assert_eq!(bluebubbles_slot["reason"], "disabled");
 
     // Restart dynamically without restarting the gateway.
     let restarted = rpc(

@@ -1,16 +1,17 @@
-//! Shared terminal design tokens, colored operator deck with blue, cyan and Rust amber accents.
+//! Shared terminal tokens aligned with the Obsidian & Indigo web workspace.
 use ratatui::{
     style::{Color, Style},
     widgets::{Block, BorderType, Borders},
 };
-pub const BACKGROUND: Color = Color::Rgb(8, 12, 20);
-pub const PANEL: Color = Color::Rgb(14, 20, 32);
-pub const BORDER: Color = Color::Rgb(54, 68, 92);
-pub const ACCENT: Color = Color::Rgb(103, 185, 255);
-pub const TEXT: Color = Color::Rgb(230, 237, 247);
-pub const SECONDARY: Color = Color::Rgb(158, 174, 198);
-pub const ERROR: Color = Color::Rgb(255, 119, 133);
-pub const WARM: Color = Color::Rgb(247, 183, 91);
+pub const BACKGROUND: Color = Color::Rgb(19, 19, 22);
+pub const PANEL: Color = Color::Rgb(31, 31, 34);
+pub const BORDER: Color = Color::Rgb(70, 69, 84);
+pub const ACCENT: Color = Color::Rgb(195, 192, 255);
+pub const TEXT: Color = Color::Rgb(228, 225, 230);
+pub const SECONDARY: Color = Color::Rgb(199, 196, 215);
+pub const ERROR: Color = Color::Rgb(255, 180, 171);
+pub const WARM: Color = Color::Rgb(255, 183, 125);
+pub const SUCCESS: Color = Color::Rgb(107, 216, 203);
 pub fn panel(title: &str) -> Block<'_> {
     Block::default()
         .title(format!(" {title} "))

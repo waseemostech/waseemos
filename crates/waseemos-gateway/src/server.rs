@@ -246,7 +246,7 @@ impl GatewayServer {
         workers.shutdown().await;
         state.login.cancel().await;
         state.cron.stop().await;
-        let channels = state.channels.stop_all().await;
+        let channels = state.channels.shutdown_all().await;
         result?;
         channels
     }

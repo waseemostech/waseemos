@@ -12,8 +12,10 @@ pub enum Control {
     Login,
     Quit,
     Chat,
+    Adapters,
     Providers,
     Files,
+    Settings,
     New,
     Resume,
     Primary,
@@ -34,8 +36,9 @@ pub const GLOBAL: [Control; 5] = [
 pub fn context(app: &App) -> Vec<Control> {
     use Control::*;
     match app.view {
-        View::Overview => vec![Chat, Providers, Files],
+        View::Overview => vec![Chat, Adapters, Providers, Files, Settings],
         View::Chat => vec![New, Resume, if app.busy { Cancel } else { Primary }],
+        View::Adapters => vec![Reload],
         View::Providers | View::Settings if app.editing() => vec![Primary, Cancel],
         View::Providers => vec![Primary, New, Reload],
         View::Settings => vec![Primary],
@@ -67,8 +70,10 @@ impl Control {
             Login => "F11 Login",
             Quit => "F12 Quit",
             Chat => "Chat",
+            Adapters => "Adapters",
             Providers => "AI providers",
             Files => "Files",
+            Settings => "Gateway settings",
             New => match app.view {
                 View::Chat => "New chat",
                 View::Providers => "Custom API",
@@ -109,6 +114,7 @@ impl Control {
                 app.online && !app.jobs.is_empty()
             }
             Reload if app.view == View::Automation => app.online,
+            Reload if app.view == View::Adapters => app.online,
             Primary if app.view == View::Files => !app.files.entries.is_empty(),
             Parent => app.files.path.parent().is_some() && app.files.path != app.workspace_root,
             Attach => app
@@ -155,8 +161,10 @@ impl App {
             Login => self.actions.push(Action::CodexLogin),
             Quit => self.should_quit = true,
             Chat => self.navigate(View::Chat),
+            Adapters => self.navigate(View::Adapters),
             Providers => self.navigate(View::Providers),
             Files => self.navigate(View::Files),
+            Settings => self.navigate(View::Settings),
             New if self.view == View::Chat => {
                 self.new_session();
                 self.focus = Focus::Content;
@@ -170,10 +178,10 @@ impl App {
                 self.scroll = 0;
                 self.follow = true;
             }
-            Reload => self.actions.push(if self.view == View::Providers {
-                Action::RefreshProviders
-            } else {
-                Action::RefreshJobs
+            Reload => self.actions.push(match self.view {
+                View::Providers => Action::RefreshProviders,
+                View::Adapters => Action::RefreshAdapters,
+                _ => Action::RefreshJobs,
             }),
             Primary => self.page_command(KeyCode::Enter),
             Cancel => self.page_command(KeyCode::Esc),

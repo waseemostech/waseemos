@@ -17,10 +17,12 @@ waseemos-config = { workspace = true }
 waseemos-logging = { workspace = true }
 waseemos-providers = { workspace = true }
 waseemos-agent = { workspace = true }
+waseemos-adapters = { workspace = true }
 waseemos-gateway = { workspace = true, features = ["native-channels"] }
 waseemos-tui = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }
+hex = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
@@ -35,3 +37,5 @@ embed-resource = "3.0.11"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+ed25519-dalek = { workspace = true }
+wat = "1.264.0"

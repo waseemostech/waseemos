@@ -141,6 +141,7 @@ async fn run_app(
         }
     });
     let mut active = ActiveRun::default();
+    let mut last_adapter_refresh = Instant::now();
     loop {
         while let Ok(event) = rx.try_recv() {
             match event {
@@ -192,6 +193,7 @@ async fn run_app(
                     }
                 },
                 UiEvent::Catalog(value) => app.apply_catalog(value),
+                UiEvent::Adapters(value) => app.apply_adapter_catalog(value),
                 UiEvent::Jobs(value) => {
                     app.jobs = value.as_array().cloned().unwrap_or_default();
                     app.selected_job = app.selected_job.min(app.jobs.len().saturating_sub(1));
@@ -237,6 +239,13 @@ async fn run_app(
         }
         if app.chat.len() > 1000 {
             app.chat.drain(..app.chat.len() - 1000);
+        }
+        if app.view == app::View::Adapters
+            && app.online
+            && last_adapter_refresh.elapsed() >= Duration::from_secs(5)
+        {
+            app.actions.push(Action::RefreshAdapters);
+            last_adapter_refresh = Instant::now();
         }
         terminal.draw(|frame| ui::render(frame, &app))?;
         if event::poll(Duration::from_millis(40))? {

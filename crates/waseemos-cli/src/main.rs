@@ -116,6 +116,12 @@ enum Commands {
         action: PairingAction,
     },
 
+    /// Inspect the source-backed adapter slot catalog.
+    Adapters {
+        #[command(subcommand)]
+        action: AdapterAction,
+    },
+
     /// Update WaseemOS
     Update {
         /// Release channel: stable|beta|dev
@@ -174,6 +180,130 @@ enum PairingAction {
     List,
 }
 
+#[derive(Subcommand)]
+enum AdapterAction {
+    /// Inspect adapter slots.
+    Slots {
+        #[command(subcommand)]
+        action: SlotAction,
+    },
+    /// Manage local adapter trust roots and signed permission grants.
+    Trust {
+        #[command(subcommand)]
+        action: TrustAction,
+    },
+    /// Install approved package bytes or inspect installed package integrity.
+    Packages {
+        #[command(subcommand)]
+        action: PackageAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum PackageAction {
+    /// Verify an approval, persist its grants and install immutable package bytes.
+    Install {
+        #[arg(long)]
+        package: std::path::PathBuf,
+        #[arg(long)]
+        approval: std::path::PathBuf,
+    },
+    /// List installed packages and report digest integrity.
+    List,
+    /// Execute one approved WASI Preview 1 request in the restricted host.
+    Run {
+        adapter_id: String,
+        version: String,
+        #[arg(long)]
+        permission: String,
+        #[arg(long)]
+        input_json: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum SlotAction {
+    /// List all catalog entries and their independently sourced state.
+    List {
+        /// Print the raw versioned JSON response.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum TrustAction {
+    /// Show or advance the default-deny policy revision.
+    Policy {
+        #[command(subcommand)]
+        action: PolicyAction,
+    },
+    /// Manage trusted public signing keys.
+    Keys {
+        #[command(subcommand)]
+        action: TrustKeyAction,
+    },
+    /// Import a signed approval for a package directory.
+    Approvals {
+        #[command(subcommand)]
+        action: ApprovalAction,
+    },
+    /// Inspect or revoke exact-version permission grants.
+    Grants {
+        #[command(subcommand)]
+        action: GrantAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum PolicyAction {
+    /// Show the current approval policy revision.
+    Show,
+    /// Advance revision; all approvals bound to older revisions stop authorizing calls.
+    Advance { revision: u64 },
+}
+
+#[derive(Subcommand)]
+enum TrustKeyAction {
+    /// Trust a 32-byte Ed25519 public key after verifying its fingerprint out of band.
+    Add {
+        #[arg(long)]
+        public_key_hex: String,
+        /// Expected SHA-256 key fingerprint obtained through a separate trusted channel.
+        #[arg(long)]
+        expected_key_id: String,
+        #[arg(long)]
+        label: String,
+    },
+    /// List trusted public keys and revocation state.
+    List,
+    /// Permanently revoke a signing key and every grant issued by it.
+    Revoke {
+        key_id: String,
+        #[arg(long, default_value = "operator revoked key")]
+        reason: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum ApprovalAction {
+    /// Verify and persist the signed approval and its exact permissions.
+    Import {
+        #[arg(long)]
+        package: std::path::PathBuf,
+        #[arg(long)]
+        file: std::path::PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum GrantAction {
+    /// List exact-version grants with current expiry/revocation state.
+    List,
+    /// Revoke one permission grant by its stable ID.
+    Revoke { grant_id: String },
+}
+
 #[tokio::main]
 async fn main() {
     if let Err(error) = run().await {
@@ -193,6 +323,12 @@ async fn main() {
 }
 async fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    if let Some(Commands::Adapters {
+        action: AdapterAction::Trust { action },
+    }) = &cli.command
+    {
+        return run_adapter_trust(action);
+    }
     if let Some(Commands::Healthcheck { port }) = &cli.command {
         return healthcheck::check(*port).await;
     }
@@ -485,6 +621,22 @@ async fn run() -> anyhow::Result<()> {
                 serde_json::to_string_pretty(&client.request(method, params).await?)?
             );
         }
+        Commands::Adapters { action } => match action {
+            AdapterAction::Slots { action } => match action {
+                SlotAction::List { json } => {
+                    let result = client
+                        .request("adapters.slots.list", serde_json::json!({}))
+                        .await?;
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&result)?);
+                    } else {
+                        print_adapter_slots(&result)?;
+                    }
+                }
+            },
+            AdapterAction::Trust { action } => run_adapter_trust(&action)?,
+            AdapterAction::Packages { action } => run_adapter_packages(&action).await?,
+        },
         Commands::Update { channel: _ } => {
             anyhow::bail!("No signed release source is configured. Build and install from the verified source checkout.");
         }
@@ -496,4 +648,252 @@ async fn run() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn run_adapter_trust(action: &TrustAction) -> anyhow::Result<()> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| anyhow::anyhow!("System clock is before Unix epoch: {error}"))?
+        .as_secs();
+    let store_path = waseemos_config::paths::waseemos_home()
+        .join("adapters")
+        .join("trust.db");
+    let store = waseemos_adapters::store::TrustStore::open(&store_path)?;
+    match action {
+        TrustAction::Policy { action } => match action {
+            PolicyAction::Show => {
+                println!("policy_revision={}", store.policy_revision()?);
+            }
+            PolicyAction::Advance { revision } => {
+                let current = store.policy_revision()?;
+                let next = store.advance_policy(*revision, now)?;
+                println!("Advanced policy revision {current} -> {next}; older approvals no longer authorize calls.");
+            }
+        },
+        TrustAction::Keys { action } => match action {
+            TrustKeyAction::Add {
+                public_key_hex,
+                expected_key_id,
+                label,
+            } => {
+                let public_key: [u8; 32] = hex::decode(public_key_hex)
+                    .map_err(|_| anyhow::anyhow!("public key must be 64 hexadecimal characters"))?
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("public key must be 32 bytes"))?;
+                let calculated = waseemos_adapters::trusted_key_id(&public_key);
+                anyhow::ensure!(
+                    calculated.eq_ignore_ascii_case(expected_key_id),
+                    "public-key fingerprint does not match --expected-key-id"
+                );
+                let key = store.trust_key(public_key_hex, label, now)?;
+                println!("Trusted public key {} ({})", key.key_id, key.label);
+                println!("Verify this fingerprint against the signer through a trusted channel.");
+            }
+            TrustKeyAction::List => {
+                println!("{}", serde_json::to_string_pretty(&store.list_keys()?)?);
+            }
+            TrustKeyAction::Revoke { key_id, reason } => {
+                store.revoke_key(key_id, reason, now)?;
+                println!("Revoked key {key_id}; grants from this key now fail authorization.");
+            }
+        },
+        TrustAction::Approvals { action } => match action {
+            ApprovalAction::Import { package, file } => {
+                let metadata = std::fs::metadata(file)?;
+                anyhow::ensure!(metadata.is_file(), "approval path must be a regular file");
+                anyhow::ensure!(
+                    metadata.len() <= 256 * 1024,
+                    "approval file exceeds 256 KiB"
+                );
+                let package = waseemos_adapters::load_package_directory(package)?;
+                let approval: waseemos_adapters::SignedApproval =
+                    serde_json::from_slice(&std::fs::read(file)?)?;
+                let count = store.install_approval(&package, &approval, now)?;
+                println!(
+                    "Verified and stored approval for {}@{} ({} permissions, digest {}).",
+                    package.manifest.id,
+                    package.manifest.version,
+                    count,
+                    hex::encode(waseemos_adapters::package_digest(&package)?)
+                );
+            }
+        },
+        TrustAction::Grants { action } => match action {
+            GrantAction::List => {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&store.list_grants(now)?)?
+                );
+            }
+            GrantAction::Revoke { grant_id } => {
+                store.revoke_grant(grant_id, now)?;
+                println!("Revoked grant {grant_id}.");
+            }
+        },
+    }
+    Ok(())
+}
+
+async fn run_adapter_packages(action: &PackageAction) -> anyhow::Result<()> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let home = waseemos_config::paths::waseemos_home();
+    let trust = waseemos_adapters::store::TrustStore::open(home.join("adapters").join("trust.db"))?;
+    let packages = waseemos_adapters::package_store::PackageStore::open(
+        home.join("adapters").join("packages"),
+    )?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| anyhow::anyhow!("System clock is before Unix epoch: {error}"))?
+        .as_secs();
+    match action {
+        PackageAction::Install { package, approval } => {
+            let metadata = std::fs::metadata(approval)?;
+            anyhow::ensure!(metadata.is_file(), "approval path must be a regular file");
+            anyhow::ensure!(
+                metadata.len() <= 256 * 1024,
+                "approval file exceeds 256 KiB"
+            );
+            let artifact = waseemos_adapters::load_package_directory(package)?;
+            let signed: waseemos_adapters::SignedApproval =
+                serde_json::from_slice(&std::fs::read(approval)?)?;
+            let installed = packages.install(&artifact, &signed, &trust, now)?;
+            println!(
+                "Installed {}@{} sha256={} integrity_ok={}",
+                installed.adapter_id,
+                installed.version,
+                installed.package_sha256,
+                installed.integrity_ok
+            );
+            println!("path={}", installed.path.display());
+        }
+        PackageAction::List => {
+            println!("{}", serde_json::to_string_pretty(&packages.list()?)?);
+        }
+        PackageAction::Run {
+            adapter_id,
+            version,
+            permission,
+            input_json,
+        } => {
+            anyhow::ensure!(
+                input_json.len() <= waseemos_adapters::wasm_host::MAX_WASM_REQUEST_BYTES,
+                "adapter request exceeds 1 MiB"
+            );
+            let _: serde_json::Value = serde_json::from_str(input_json)
+                .map_err(|error| anyhow::anyhow!("input must be valid JSON: {error}"))?;
+            let (_, package) = packages.find_exact(adapter_id, version)?;
+            let trust = trust.clone();
+            let permission = permission.clone();
+            let input = input_json.clone().into_bytes();
+            let response = tokio::task::spawn_blocking(move || {
+                let host = waseemos_adapters::wasm_host::WasmHost::new(Default::default())?;
+                host.invoke_loaded(&package, &trust, &permission, &input, now)
+            })
+            .await??;
+            let output: serde_json::Value = serde_json::from_slice(&response)
+                .map_err(|error| anyhow::anyhow!("adapter returned invalid JSON: {error}"))?;
+            println!("{}", serde_json::to_string_pretty(&output)?);
+        }
+    }
+    Ok(())
+}
+
+fn print_adapter_slots(response: &serde_json::Value) -> anyhow::Result<()> {
+    print!("{}", format_adapter_slots(response)?);
+    Ok(())
+}
+
+fn format_adapter_slots(response: &serde_json::Value) -> anyhow::Result<String> {
+    anyhow::ensure!(
+        response["schema_version"] == 1,
+        "Unsupported adapter slot response schema"
+    );
+    let slots = response["slots"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("Gateway returned no adapter slot list"))?;
+    let mut output = format!(
+        "{:<12} {:<17} {:<5} {:<9} {:<10} {:<8} {:<10} {:<18} {}\n",
+        "ID",
+        "SOURCE",
+        "CODE",
+        "AVAILABLE",
+        "CONFIGURED",
+        "ENABLED",
+        "CONNECTED",
+        "PLATFORM",
+        "REASON"
+    );
+    for slot in slots {
+        let value = |key: &str| match slot.get(key) {
+            Some(serde_json::Value::Bool(true)) => "yes",
+            Some(serde_json::Value::Bool(false)) => "no",
+            Some(_) => "n/a",
+            None => "n/a",
+        };
+        output.push_str(&format!(
+            "{:<12} {:<17} {:<5} {:<9} {:<10} {:<8} {:<10} {:<18} {}\n",
+            slot["id"].as_str().unwrap_or("?"),
+            slot["source"].as_str().unwrap_or("?"),
+            value("implemented"),
+            value("available"),
+            value("configured"),
+            value("enabled"),
+            value("connected"),
+            match slot["platform_supported"].as_bool() {
+                Some(true) => "supported",
+                Some(false) => "unsupported",
+                None => "n/a",
+            },
+            slot["reason"].as_str().unwrap_or("unknown"),
+        ));
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod adapter_slot_cli_tests {
+    use super::format_adapter_slots;
+    use serde_json::json;
+
+    #[test]
+    fn table_preserves_independent_status_and_unknown_values() {
+        let output = format_adapter_slots(&json!({
+            "schema_version": 1,
+            "slots": [{
+                "id": "telegram", "source": "channel", "implemented": true,
+                "available": true, "configured": false, "enabled": true, "connected": false,
+                "platform_supported": true, "reason": "missing_credentials"
+            }, {
+                "id": "github", "source": "missing", "implemented": false,
+                "available": false, "reason": "not_implemented"
+            }]
+        }))
+        .unwrap();
+        assert!(output.contains("telegram"));
+        assert!(output.contains("missing_credentials"));
+        let telegram_row = output
+            .lines()
+            .find(|line| line.starts_with("telegram"))
+            .unwrap();
+        assert_eq!(
+            telegram_row.split_whitespace().collect::<Vec<_>>(),
+            [
+                "telegram",
+                "channel",
+                "yes",
+                "yes",
+                "no",
+                "yes",
+                "no",
+                "supported",
+                "missing_credentials"
+            ]
+        );
+        assert!(output.contains("github"));
+        assert!(output.contains("n/a"));
+        assert!(output.contains("not_implemented"));
+    }
 }

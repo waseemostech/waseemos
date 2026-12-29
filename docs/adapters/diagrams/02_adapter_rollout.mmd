@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor Operator
+  participant Client as CLI / authenticated Gateway RPC
+  participant Trust as TrustStore
+  participant Store as PackageStore
+  participant Host as Restricted WASI host
+
+  Operator->>Client: Run exact package ID and version
+  Client->>Trust: Authorize current signed grant and requested permissions
+  Trust-->>Client: Allow or deny
+  alt Grant denied, expired, revoked, or stale
+    Client-->>Operator: Return authorization error; do not execute
+  else Grant allows this exact call
+    Client->>Store: Load immutable package and recheck digest/manifest
+    Store-->>Client: Verified module or integrity error
+    Client->>Host: Start fresh one-shot WASI instance with bounded JSON input
+    Host-->>Client: Bounded JSON output or execution error
+    Client-->>Operator: Return this call result; no persistent active state
+  end
+
+  Note over Host: No host network, filesystem preopens, credentials, or inherited environment.

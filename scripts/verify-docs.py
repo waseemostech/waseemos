@@ -20,7 +20,7 @@ METHODS_END = "<!-- live-ws-methods:end -->"
 def markdown_files(root: Path) -> list[Path]:
     files = [root / name for name in DOCS]
     files.append(root / "verification/README.md")
-    files.extend(sorted((root / "docs").glob("*.md")))
+    files.extend(sorted((root / "docs").rglob("*.md")))
     return [path for path in files if path.is_file()]
 
 

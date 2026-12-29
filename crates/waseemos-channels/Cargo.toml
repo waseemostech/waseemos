@@ -37,5 +37,5 @@ whatsapp = ["dep:whatsapp-rust"]
 
 
 [dev-dependencies]
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 axum = { workspace = true }

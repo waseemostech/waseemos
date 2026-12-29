@@ -2,60 +2,101 @@
 
 <p align="center"><img src="crates/waseemos-web/assets/logo.svg" alt="WaseemOS" width="360"></p>
 
-**A self-hosted personal AI assistant built in Rust.** WaseemOS combines a terminal UI, an authenticated browser workspace, streaming model/tool orchestration, durable sessions, scheduled automation, signed webhooks, and optional messaging adapters in one workspace.
+**WaseemOS** is a self-hosted personal AI assistant and operator gateway written in Rust — one authenticated binary combining a native terminal UI (`waseemos tui`), an embedded browser workspace, streaming multi-provider agent/tool orchestration, durable crash-safe sessions, persistent cron automation, HMAC webhooks, and 7 wired messaging channel adapters. It runs strictly local-first (no Node.js runtime, no bundled model weights, no fake stubs): every capability validates real prerequisites, isolates external/untrusted work behind explicit trust boundaries, and reports missing dependencies honestly.
 
-The project is designed to run locally or in a hardened container. Provider credentials, model runtimes, browser binaries, and channel services remain external prerequisites; setup reports missing dependencies instead of pretending those integrations are available.
+### At a glance
 
-### What it includes
+| Pillar | What actually runs in this workspace |
+| --- | --- |
+| **Dual operator UIs, one Gateway** | Native `ratatui` TUI and zero-CDN embedded Web UI share the same authenticated HTTP/WebSocket control plane (`49` live JSON-RPC methods, `27` fixed in-binary web assets). |
+| **Multi-provider streaming agent** | Native adapters for Anthropic, OpenAI (Chat & Responses), Google Gemini, Ollama, AWS Bedrock CLI, and official Codex CLI, plus 8 OpenAI-compatible presets, adaptive `SKILL.md` loading (64 KiB cap), and whole-turn token-budget compaction. |
+| **Real host & sandboxed tools** | File/search/plan/memory (Tantivy BM25), isolated CDP Chromium/Edge, Windows desktop control, opt-in FFmpeg/Whisper media pipeline, process-tree-managed shell (`exec`/`process`), and opt-in Docker `sandbox_exec`. |
+| **Automation & messaging** | SQLite-backed cron scheduler (`cron.db`), durable HMAC webhooks with replay protection (`webhooks.db`), pairing/allowlist routing, and actor-owned channel adapters for WhatsApp, Telegram, Discord, Slack, Signal, iMessage, and BlueBubbles. |
+| **Trust-first adapter runtime** | Read-only 23-slot catalog (`adapters.slots.list`), SQLite Ed25519 trust store (no private keys stored), immutable digest-addressed package store, and bounded one-shot WASI Preview 1 execution (`adapters.packages.run`). |
+| **Hardened deployment** | Static `musl` Linux container on `gcr.io/distroless/static-debian13:debug-nonroot` (`65532:65532`, read-only root, dropped caps), Windows/Linux/macOS native builds, pinned Rust `1.99.1` + `wasm32-wasip1`. |
 
-- **One gateway, two interfaces:** native TUI and embedded Web UI share the same authenticated HTTP/WebSocket services.
-- **Model orchestration:** streaming provider adapters, tool execution, session history, cancellation, and configurable concurrency limits.
-- **Automation and integration:** persistent cron jobs, signed webhooks, plugins, and optional messaging adapters.
-- **Deployment options:** native Windows/Linux/macOS builds and a non-root, read-only Docker image with a Compose setup.
+> **Honest status boundary:** Source-backed tests, Clippy, docs/protocol sync, and local probes are recorded in [WORK.md](WORK.md) and [verification/](verification/). Docker image scans, cross-platform CI runs, and live third-party provider/channel accounts remain environment-dependent gates and are never claimed without real evidence.
 
-> **Project status:** Core workspace checks and local browser/UI proofs are recorded in [WORK.md](WORK.md) and the verification JSON files. Some release gates still require hosted CI, Docker, or live external services. This README does not claim those gates passed.
-
-## Architecture
+## How WaseemOS works
 
 ```mermaid
 flowchart LR
-    subgraph Clients[User and integration clients]
-        TUI[Terminal UI]
-        WEB[Embedded Web UI]
-        MSG[Messaging adapters]
-        HOOK[Signed webhooks]
+    subgraph Clients["Operator & integration clients"]
+        CLI["CLI (waseemos)"]
+        TUI["Terminal UI"]
+        WEB["Embedded Web UI"]
+        MSG["Messaging channels"]
+        HOOK["HMAC webhooks"]
     end
 
-    subgraph Gateway[WaseemOS gateway]
-        HTTP[HTTP and WebSocket API]
-        SESS[Session store]
-        RUN[Agent runtime]
-        CRON[Persistent scheduler]
-        TOOLS[Tool registry]
-        CHANNELS[Channel manager]
+    subgraph Gateway["WaseemOS Gateway (single authenticated process)"]
+        RPC["HTTP & WS API\n(49 live methods)"]
+        RUN["Agent runtime\n(run_gate + global semaphore)"]
+        SESS["Session store\n(atomic JSON + quarantine)"]
+        CRON["Cron scheduler\n(SQLite)"]
+        CH["ChannelManager\n(1 actor / channel)"]
+        SLOTS["Adapter catalog\n(23 read-only slots)"]
+        TRUST["TrustStore\n(Ed25519 + policy_revision)"]
+        PKG["PackageStore\n(immutable SHA-256)"]
+        WASM["WasmHost\n(one-shot WASI Preview 1)"]
     end
 
-    PROVIDERS[Model providers and local runtimes]
-    DATA[(Config, sessions, SQLite, logs)]
-    HOST[Host tools and workspace files]
+    LLM["Model providers & local runtimes"]
+    TOOLS["Host / Docker / Browser / Media / BM25"]
+    DATA[("WASEEMOS_HOME\nJSON5, sessions, SQLite, logs")]
 
-    TUI --> HTTP
-    WEB --> HTTP
-    MSG <--> CHANNELS
-    HOOK --> HTTP
-    HTTP --> RUN
-    RUN <--> SESS
-    RUN --> TOOLS
-    RUN --> PROVIDERS
+    CLI --> RPC
+    TUI --> RPC
+    WEB --> RPC
+    HOOK --> RPC
+    MSG <--> CH
+    RPC --> RUN
+    RPC --> CH
+    RPC --> CRON
+    RPC --> SLOTS
+    RPC --> PKG
+    RPC --> WASM
     CRON --> RUN
-    CHANNELS --> RUN
+    CH --> RUN
+    RUN <--> SESS
+    RUN --> LLM
+    RUN --> TOOLS
+    PKG --> TRUST
+    WASM --> TRUST
     SESS --> DATA
     CRON --> DATA
-    HTTP --> DATA
-    TOOLS --> HOST
+    RPC --> DATA
+    TRUST --> DATA
+    WASM -. "bounded JSON stdin/stdout;\nno network or host FS" .-> RPC
 ```
 
-The gateway owns authentication, session lifecycle, request routing, and shutdown. The agent runtime coordinates model streams and tools; persistence and integrations sit behind dedicated workspace crates. See the detailed [runtime architecture](ARCHITECTURE.md) and [engineering backlog](WORK.md).
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as TUI / Web UI / CLI
+    participant GW as Gateway (runtime.rs)
+    participant AI as AiProvider
+    participant TL as ToolRegistry
+    participant DB as SessionStore
+
+    User->>UI: Send prompt (optional image/model/thinking)
+    UI->>GW: agent.send / POST /api/chat
+    GW->>DB: Append user turn (is_processing = true)
+    loop Up to max_rounds
+        GW->>AI: Stream compacted whole turns + active skills
+        AI-->>UI: agent.thinking / agent.delta / agent.context
+        opt Tool requested
+            GW->>TL: Enforce ToolPolicy, workspace scope & exec approval
+            TL-->>GW: Bounded ToolResult
+            GW->>DB: Atomic checkpoint
+        end
+    end
+    GW->>DB: Finalize turn (is_processing = false)
+    GW-->>UI: Complete (or interrupted = true on abort/timeout)
+```
+
+For deep subsystem mechanics — channel actor stop/send ordering, WASI trust verification, persistence locking, and the 18-crate dependency map — read [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Documentation map
 
@@ -65,6 +106,8 @@ The gateway owns authentication, session lifecycle, request routing, and shutdow
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Execution lifecycle, session persistence/cancellation semantics, crate integration table, parallel protocol/session contracts and inert configuration fields |
 | [docs/providers.md](docs/providers.md) | Protocol adapters, presets, credential/base-URL precedence, `request_options`, thinking mappings, Codex CLI login and inference, provider probes |
 | [docs/plugins.md](docs/plugins.md) | WorkBuddy-style plugin packs: manifest format, install/enable/remove RPC, agent skill merge rules, Web UI Plugins page |
+| [docs/ui-design-system.md](docs/ui-design-system.md) | Obsidian & Indigo Web/TUI visual tokens and the rules for wiring live adapter status into the UI |
+| [docs/adapters/README.md](docs/adapters/README.md) | Adapter architecture, implemented trust/package/WASI boundary, status catalog, phase contracts, security model and Mermaid diagrams |
 | [docs/operations.md](docs/operations.md) | Docker Compose, read-only container hardening, data files and lock semantics, complete environment-variable table, logging/tracing and `container-smoke.sh` |
 | [verification/](verification/) | Committed JSON verification evidence and branding asset provenance |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | **Historical** dated log (2026-10-16 to 2026-10-18) from an earlier checkout at `C:\Users\waseem\Desktop\waseemos-rust`; preserved verbatim with a historical notice at the top |
@@ -79,9 +122,9 @@ First-launch profile when the selected config file **does not exist** (`crates/w
 - Then applies environment overrides (`io::apply_env_overrides`) **in memory** for that process and creates the workspace directory (`agents.defaults.workspace`, default `~/waseem`).
 - If the config file already exists, it is loaded unchanged and only environment overrides are applied in memory.
 
-Note the difference from `waseemos onboard`: the wizard uses defaults `ollama/qwen3:0.6b` and workspace `~/waseem` (`onboarding.rs`). Until `onboard` validation bugs are fixed (`W-P0-04` below), prefer configuring through terminal Settings (`F6`) or editing a validated JSON5 config file.
+Note the difference from `waseemos onboard`: the wizard uses defaults `ollama/qwen3:0.6b` and workspace `~/waseem` (`onboarding.rs`). Until `onboard` validation bugs are fixed (`W-P0-04` below), prefer configuring through terminal Settings (Overview → Gateway settings) or editing a validated JSON5 config file.
 
-1. Use **← / →** to choose **AI**, then **Enter**. Use **↑ / ↓** to select a provider and **Enter** or **Edit** to configure it. **F3** is also available.
+1. Use **← / →** to choose **AI**, then **Enter**. Use **↑ / ↓** to select a provider and **Enter** or **Edit** to configure it. **F4** is also available. **F3** opens the live Adapters view.
 2. Click **Start**, or press **Esc** to reach the page bar, **↑** to reach service buttons and **Enter** on **Start**. **F8** is the shortcut.
 3. Choose **Chat** and press **Enter**, or use the **Open** service button for the browser workspace. **F2 / F10** remain available.
 
@@ -115,7 +158,7 @@ Docker deployment, optional local Ollama, private token-file setup, persistent d
 | Tab / Shift+Tab | Move focus between pages, content and buttons; move between setup fields while editing |
 | Esc | Cancel an active setup edit; otherwise return to pages while preserving the chat draft |
 | Mouse | Click page tabs, list rows and action buttons; wheel scrolls lists/conversation/activity |
-| F1–F7 | Overview, chat, providers, automation, files, settings, activity |
+| F1–F7 | Overview, chat, adapters, providers, automation, files, activity |
 | F8 | Start or stop the gateway (`F8 Start` when offline, `F8 Stop` when online) |
 | F9 | Enable or disable the browser UI (`webui.set`, persisted to disk config) |
 | F10 | Open the browser workspace (builds URL from configured bind/port and puts base64url token/password in `#auth=`) |
@@ -130,14 +173,16 @@ Important terminal behaviors verified in code:
 - **Secrets:** Provider keys and gateway credentials are masked with `•`, excluded from activity logs and retained when left blank. Settings are validated (`validate_config` plus non-loopback auth check) and saved atomically; network changes restart an owned gateway.
 - **Chat protocol:** TUI chat handles `agent.delta` and `agent.tool` events and surfaces a `"Thinking…"` status indicator on `agent.thinking` events (`tui/lib.rs`). Its local UI event channel has capacity 256.
 - **Activity page (`ACTIVITY`):** Renders in-memory TUI activity entries (maximum 500), **not** the JSONL log files on disk.
+- **Adapters page (`F3`):** Reads `adapters.slots.list` from the running authenticated gateway and refreshes every five seconds while open. It distinguishes connected channels from local host tools and marks unimplemented slots explicitly.
+- **Gateway settings:** Open the Overview page and choose **Gateway settings** from its action row. This keeps F8 available for starting or stopping the gateway.
 - **Automation delete confirmation (`W-P1-23`):** Pressing `d` in Automation arms a two-step confirmation (`Press d again to delete '<name>' (Esc to cancel)`); moving selection, switching pages or pressing `Esc` cancels without deleting.
 - **TUI session resume (`W-P1-23`):** Each TUI launch starts a new `tui:<pid>-<nanos>` session ID (`app.rs`), and the Chat **Resume** button loads prior stored sessions via `sessions.list` / `sessions.history`.
 
 ## Browser workspace
 
-The embedded web UI is served by `waseemos-web` from fixed in-binary assets: a single-page app with gateway status, measured RPC latency, conversation accounting, streaming chat, durable session history, provider setup, scheduled jobs, workspace file previews and browser-local activity.
+The embedded web UI is served by `waseemos-web` from fixed in-binary assets: a single-page app with gateway status, measured RPC latency, conversation accounting, streaming chat, durable session history, provider setup, a live adapter/connection catalog, scheduled jobs, workspace file previews and browser-local activity.
 
-The browser opens directly to chat with recent conversations in one sidebar, a centered conversation and a rounded composer. Use the sun/moon button to switch dark and light themes; explicit choices persist in `localStorage` and otherwise follow the system theme. On mobile, the menu button opens the conversation/navigation drawer. Brand SVG artwork and user images retain their colors; the terminal uses blue/cyan accents, an amber Rust label and red errors.
+The browser opens directly to chat with recent conversations in one sidebar, a centered conversation and a rounded composer. The light and dark palettes use the Obsidian & Indigo design system with teal live-state indicators and amber Rust accents. Use the sun/moon button to switch themes; explicit choices persist in `localStorage` and otherwise follow the system theme. On mobile, the menu button opens the conversation/navigation drawer. The Adapters & connections page reads authenticated `adapters.slots.list` data and keeps implementation, configuration, enabled, connected and available states distinct.
 
 Committed screenshots from an earlier packaged-UI verification session (files present in `docs/images/` and visually inspected during this audit; not re-captured in this pass):
 
@@ -148,7 +193,7 @@ Committed screenshots from an earlier packaged-UI verification session (files pr
 Mobile previews: [light](docs/images/web-mobile-light.png), [dark](docs/images/web-mobile-dark.png).
 
 Serving, authentication and data behavior:
-- `GET /` returns embedded `index.html` with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; `GET /assets/{*path}` serves a fixed **25-file** allowlist (5 root files, 5 `core/*.js`, 9 `features/*.js`, 6 `styles/*.css`) with `Cache-Control: no-cache` and `nosniff`. Unknown assets return `404`. There are no external CDN or font URLs, and model/config text is rendered through DOM `textContent` nodes rather than `innerHTML`.
+- `GET /` returns embedded `index.html` with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; `GET /assets/{*path}` serves a fixed **27-file** allowlist (5 root files, 5 `core/*.js`, 10 `features/*.js`, 7 `styles/*.css`) with `Cache-Control: no-cache` and `nosniff`. Unknown assets return `404`. There are no external CDN or font URLs, and model/config text is rendered through DOM `textContent` nodes rather than `innerHTML`.
 - The static HTML/CSS/JS shell is **not** authenticated by HTTP basic/token headers; it is served whenever `gateway.web_ui` is enabled. All data flows over `/ws` after `connect`. Opening via TUI `F10`/`Open` passes credentials in the `#auth=<base64url>` URL fragment, which `app.js` reads and immediately removes from the address bar with `history.replaceState` (`app.js:141–153`).
 - Turning the web UI off (`webui.set {enabled:false}` or F9) persists the setting to disk, returns `503` on `/` and `/assets/*`, closes browser WebSockets and rejects `/ws` upgrades that carry an `Origin` header (`ws_handler.rs:28–49`). Non-browser API/WebSocket clients without an `Origin` header (CLI/TUI `GatewayClient`) continue to work.
 - Status refreshes every **5,000 ms** (`app.js:130–139`) while connected and not loading/polling.
@@ -206,6 +251,8 @@ Subcommands (`crates/waseemos-cli/src/main.rs:44–161`):
 | `providers` | Prints native protocol names, the 8 `COMPATIBLE_PROVIDERS` presets and configured custom provider names/base URLs from local config (does not contact them) |
 | `doctor` | Prints log dir, real Docker probe result, config path status, validates config + auth, probes the configured bind/port and exits **non-zero** on invalid config, missing non-loopback auth or occupied port (`W-P1-18`) |
 | `channels login` / `channels status` / `channels start <name>` / `channels stop <name>` / `channels logout <name> [--confirm]` | WS client wrappers (`W-P1-16`). `login` → `channels.login` (status, pending QR codes, and linking guidance). `status` → `channels.status`. `start <name>` → `channels.start`. `stop <name>` → `channels.stop` (disconnects without logging out). `logout <name>` → `channels.logout` (only supported for logout-capable adapters such as `whatsapp` with `--confirm`; bot-token and external-daemon channels fail non-zero and point to `channels stop`) |
+| `adapters slots list [--json]` | Calls authenticated `adapters.slots.list`; default output is a state table, `--json` prints schema version 1 and raw source facts |
+| `adapters packages install|list|run` | Trust-backed immutable package install/list and exact-version one-shot WASI invocation |
 | `pairing list` / `pairing approve <channel> <code>` | Calls `pairing.list` / `pairing.approve` over WS |
 | `version` | Prints `⚡ WaseemOS v0.1.0` and author name (`main.rs:399–402`). Note: `--help` long text (`main.rs:21`) and `Cargo.toml` authors also embed a personal phone number (`W-P2-03`) |
 | `update [--channel ...]` | Always fails with exit 1: `"No signed release source is configured. Build and install from the verified source checkout."` |
@@ -232,7 +279,7 @@ Authentication modes are `gateway.auth.mode`: `"none"`, `"token"` or `"password"
 | `POST /api/chat` | Authenticated JSON chat (non-stream JSON or `stream: true` SSE). Details below |
 | `GET /ws` | WebSocket JSON-RPC upgrade (details below) |
 | `POST /webhook/{id}` | HMAC-authenticated webhook endpoint (singular `/webhook`; details below) |
-| `GET /` and `GET /assets/{*path}` | Embedded Web UI shell and 25-asset allowlist when `web_ui` is enabled (`503` when disabled; `404` unknown asset) |
+| `GET /` and `GET /assets/{*path}` | Embedded Web UI shell and 27-asset allowlist when `web_ui` is enabled (`503` when disabled; `404` unknown asset) |
 
 `POST /api/chat` contract (`http_handler.rs`, `W-P1-18`):
 - Request JSON (`ChatRequest` has `#[serde(deny_unknown_fields)]`): `message` (required string), `images` (optional array, default `[]`), `session_id` (optional string), `model` (optional string), `thinking` (optional `off|minimal|low|medium|high|xhigh`), `stream` (optional bool, default `false`).
@@ -254,12 +301,12 @@ Authentication modes are `gateway.auth.mode`: `"none"`, `"token"` or `"password"
 - **Error envelope:** `{"jsonrpc":"2.0","id":<same id>,"ok":false,"error":{"code":...,"message":...}}` with string `code` values:
   - `INVALID_REQUEST` (malformed frame/params/`thinking` level/ID type)
   - `UNAUTHORIZED` (failed or missing `connect`)
-  - `BUSY` (method not in the 7-method allowlist — `health`, `gateway.status`, `gateway.stop`, `webui.set`, `agent.abort`, `exec.approvals.list`, `exec.approvals.resolve` — sent while this socket has an active `agent.send`; the final `agent.send` reply when the global concurrent-run cap is saturated: message `Maximum concurrent agent runs reached`; and `cron.run` when the cron command queue is saturated: message `Cron command queue is full; retry shortly`)
+  - `BUSY` (method not in the 8-method allowlist — `health`, `gateway.status`, `gateway.stop`, `webui.set`, `agent.abort`, `adapters.slots.list`, `exec.approvals.list`, `exec.approvals.resolve` — sent while this socket has an active `agent.send`; the final `agent.send` reply when the global concurrent-run cap is saturated: message `Maximum concurrent agent runs reached`; and `cron.run` when the cron command queue is saturated: message `Cron command queue is full; retry shortly`)
   - `REQUEST_FAILED` (dispatch returned `Err`, including unknown methods, validation errors, cron errors, channel errors)
   - `AGENT_FAILED` (agent run returned an error to `agent.send` — result `ok:false` with this code and error text)
 - **Success envelope:** `{"jsonrpc":"2.0","id":<same id>,"ok":true,"result":<value>}`.
 
-**Exact 47 live WS methods.** The following 47 methods are implemented on `/ws` (45 in `dispatch` plus `connect` and `agent.send` handled in the socket/stream loop):
+**Exact 49 live WS methods.** The following 49 methods are implemented on `/ws` (47 in `dispatch` plus `connect` and `agent.send` handled in the socket/stream loop):
 
 | Group (count) | Live methods |
 | --- | --- |
@@ -269,16 +316,20 @@ Authentication modes are `gateway.auth.mode`: `"none"`, `"token"` or `"password"
 | Sessions (5) | `sessions.list`, `sessions.history`, `sessions.reset`, `sessions.delete`, `sessions.patch` |
 | Config, providers, auth (5) | `config.get`, `providers.list`, `providers.configure`, `auth.status`, `auth.login` |
 | Plugins (6) | `plugins.list`, `plugins.install`, `plugins.install_git`, `plugins.update_git`, `plugins.set_enabled`, `plugins.remove` |
-| Channels, pairing, send (8) | `channels.status`, `channels.login`, `channels.start`, `channels.stop`, `channels.logout`, `pairing.list`, `pairing.approve`, `gateway.send` |
+| Channels (5) | `channels.status`, `channels.login`, `channels.start`, `channels.stop`, `channels.logout` |
+| Adapter catalog/runtime (2) | `adapters.slots.list`, `adapters.packages.run` |
+| Pairing and send (3) | `pairing.list`, `pairing.approve`, `gateway.send` |
 | Execution approvals (3) | `exec.approvals.list`, `exec.approvals.request`, `exec.approvals.resolve` |
 | Scheduled jobs (6) | `cron.list`, `cron.create`, `cron.update`, `cron.delete`, `cron.run`, `cron.runs` |
 | Webhooks (3) | `webhooks.register`, `webhooks.list`, `webhooks.delete` |
 <!-- live-ws-methods:end -->
 
-**`auth.status` / `auth.login` are live over `/ws` (fixed in `W-P0-01`):** routed to `GatewayState::control_rpc` (`control.rs:39–51`) via `ws_handler::dispatch`, requiring `{"provider":"codex"}`. `agent.abort` is live since `W-P0-02`. The single source of truth for the wire contract is `waseemos-gateway/src/protocol.rs` (`W-P1-01`): `WsRequest`, `RpcSuccess`/`RpcFailure` with typed `ErrorCode` (`INVALID_REQUEST`, `UNAUTHORIZED`, `BUSY`, `REQUEST_FAILED`, `AGENT_FAILED`), `RpcNotification` (`agent.delta`/`agent.thinking`/`agent.context`/`agent.tool`), `BroadcastFrame` (shared with `broadcast.rs`) and the exhaustive `Method` enum plus `LIVE_METHODS` constant listing exactly these 47 methods. `ws_handler::dispatch` matches exhaustively on `Method`, so a new variant cannot compile without a handler decision; `crates/waseemos-gateway/tests/protocol_sync.rs` asserts this table equals `LIVE_METHODS`, probes every listed method on a real `/ws` socket, and verifies that removed names such as `models.list`, `ping`, `config.patch`, `node.invoke` or `hooks.trigger` return `REQUEST_FAILED` with `gateway error: Unknown RPC method: <name>`.
+**`auth.status` / `auth.login` are live over `/ws` (fixed in `W-P0-01`):** routed to `GatewayState::control_rpc` (`control.rs:39–51`) via `ws_handler::dispatch`, requiring `{"provider":"codex"}`. `agent.abort` is live since `W-P0-02`. The single source of truth for the wire contract is `waseemos-gateway/src/protocol.rs` (`W-P1-01`): `WsRequest`, `RpcSuccess`/`RpcFailure` with typed `ErrorCode` (`INVALID_REQUEST`, `UNAUTHORIZED`, `BUSY`, `REQUEST_FAILED`, `AGENT_FAILED`), `RpcNotification` (`agent.delta`/`agent.thinking`/`agent.context`/`agent.tool`), `BroadcastFrame` (shared with `broadcast.rs`) and the exhaustive `Method` enum plus `LIVE_METHODS` constant listing exactly these 49 methods. `ws_handler::dispatch` matches exhaustively on `Method`, so a new variant cannot compile without a handler decision; `adapters.slots.list` is a read-only, authenticated, source-backed 23-entry catalog; `waseemos adapters slots list` prints its independent status facts and `--json` returns the versioned response. `crates/waseemos-gateway/tests/protocol_sync.rs` asserts this table equals `LIVE_METHODS`, probes every listed method on a real `/ws` socket, and verifies that removed names such as `models.list`, `ping`, `config.patch`, `node.invoke` or `hooks.trigger` return `REQUEST_FAILED` with `gateway error: Unknown RPC method: <name>`.
 
 Key parameters, results and notifications:
-- `agent.send`: params `message` (required string), optional `session_id` (default `"main"`), `model`, `thinking` (must be a valid `ThinkingLevel` string or `INVALID_REQUEST`), `images` (`[{base64, media_type}]`). If `session_id` is empty or >512 chars or `message.trim()` is empty, `run_message_inner` returns an agent error reported as `AGENT_FAILED` over WS (whereas `/api/chat` pre-checks and returns HTTP 400). Streams notifications carrying the **original request `id`**: `{"jsonrpc":"2.0","id":<id>,"method":"agent.delta","params":{"delta":...}}`, `"agent.thinking"` (`{"delta":...}`) and `"agent.tool"` (`{"name","call_id","is_error"}`). Final reply is `ok:true` `{"session_id":...}` or `ok:false` code `AGENT_FAILED`. The turn is journaled durably while it runs (`W-P0-02`, see Timeouts above). While `agent.send` runs on a socket, only `health`, `gateway.status`, `gateway.stop`, `webui.set`, `agent.abort`, `exec.approvals.list` and `exec.approvals.resolve` are served on that socket; all other methods on it receive `BUSY` `"Wait for the current agent response"`. Broadcast frames queued for that socket are forwarded after `agent.send` finishes; other authenticated operator sockets receive broadcasts live (`ws_handler.rs`). `agent.abort` (`{session_id}`) → `{"aborted": bool, "session_id"}` signals cooperative cancellation of the active run (`aborted: false` when idle).
+- `agent.send`: params `message` (required string), optional `session_id` (default `"main"`), `model`, `thinking` (must be a valid `ThinkingLevel` string or `INVALID_REQUEST`), `images` (`[{base64, media_type}]`). If `session_id` is empty or >512 chars or `message.trim()` is empty, `run_message_inner` returns an agent error reported as `AGENT_FAILED` over WS (whereas `/api/chat` pre-checks and returns HTTP 400). Streams notifications carrying the **original request `id`**: `{"jsonrpc":"2.0","id":<id>,"method":"agent.delta","params":{"delta":...}}`, `"agent.thinking"` (`{"delta":...}`) and `"agent.tool"` (`{"name","call_id","is_error"}`). Final reply is `ok:true` `{"session_id":...}` or `ok:false` code `AGENT_FAILED`. The turn is journaled durably while it runs (`W-P0-02`, see Timeouts above). While `agent.send` runs on a socket, only `health`, `gateway.status`, `gateway.stop`, `webui.set`, `agent.abort`, `adapters.slots.list`, `exec.approvals.list` and `exec.approvals.resolve` are served on that socket; all other methods on it receive `BUSY` `"Wait for the current agent response"`. Broadcast frames queued for that socket are forwarded after `agent.send` finishes; other authenticated operator sockets receive broadcasts live (`ws_handler.rs`). `agent.abort` (`{session_id}`) → `{"aborted": bool, "session_id"}` signals cooperative cancellation of the active run (`aborted: false` when idle).
+- `adapters.slots.list`: optional `source`/`id` filters return `{"schema_version":1,"slots":[...]}` for 23 stable IDs. `implemented`, `available`, `configured`, `enabled`, `connected` and `platform_supported` are separate facts populated only when the mapped source can establish them; no credentials, local session paths or channel diagnostics are returned.
+- `adapters.packages.run`: authenticated one-shot request `{adapter_id, version, permission, input}`. The Gateway locates the exact installed digest, rechecks its current signed grant, and runs the restricted WASI host; it returns the adapter's JSON response without claiming a persistent connection.
 - `health`: `{"status":"ok","version":"0.1.0"}`. `gateway.status`: `{"version","uptime_secs","shutting_down","web_ui","sessions","quarantined_sessions","messages","reported_tokens","accounting_busy","model","channels":[{"channel","connected"}]}` — `quarantined_sessions` counts corrupt/future/mismatched session files moved to `sessions/quarantine/` at startup (`W-P0-09`, `runtime.rs`); when any busy session mutex is held, `accounting_busy` is `true` and `messages`/`reported_tokens` are `null` (`control.rs:6–26`). `gateway.stop`: `{"shutdown_requested":true}` and triggers graceful server shutdown. `webui.set`: `{enabled: bool}` → `{"enabled":...}` (persisted to disk).
 - `agent.settings`: `{"agent":<AgentConfig>,"browser_enabled":<bool>,"applies_to":"next agent request"}`. `agent.configure` accepts `{agent: {...}, browser_enabled?: bool}` where allowed `agent` keys are **only** `access`, `coding_mode`, `thinking`, `max_tokens`, `max_rounds`, `context_tokens`, `response_timeout_secs`, `tool_allow`, `tool_deny`, `exec_approval_required` (**`model` is not an `agent.configure` key** — set model via `providers.configure` `model` param or `sessions.patch`/`agent.send`). It validates, merges submitted fields into the on-disk config file and saves atomically (requires a writable config origin path; fails with `"Gateway has no writable configuration origin"` otherwise), updating live settings for the next request without restarting listener/channels (`settings.rs:22–91`).
 - `providers.list`: provider preset/configured catalog from live settings. `providers.configure` params: `name` (1–64 ASCII alnum/`-`/`_`), `provider` object with allowed keys `base_url`, `api_key`, `api_key_env`, `api_key_header`, `auth_required`, `api_format`, `region`, `request_options` (`api_key: ""` keeps the current key; `api_key: null` removes it), and optional `model` (`"provider/model"` whose provider equals `name` — updates `agent.model`). Validates and saves to disk, applies next run (`settings.rs:122–199`).
@@ -516,7 +567,7 @@ All 7 adapters have real network/OS implementations (none simulate success in cu
 
 ## Build and verify
 
-Use stable Rust with rustfmt and Clippy (`rust-toolchain.toml` specifies `channel = "stable"` with `rustfmt` and `clippy`, resolved locally to `rustc 1.99.1`; Dockerfile builds with `rust:1.98.1-bookworm`). On Windows, install MSVC C++ build tools and the Windows SDK; `waseemos-cli/build.rs` embeds the application icon and manifest resource via `embed-resource` on Windows.
+Use pinned Rust `1.99.1` with `rustfmt`, `clippy`, and the `wasm32-wasip1` target (`rust-toolchain.toml`; `Dockerfile` builds with the matching digest-pinned `rust:1.99.1-bookworm` image). `Cargo.toml` includes a minimal vendored patch at `vendor/proc-macro-error2` to resolve the Rust 1.99 future-incompatibility error in `teloxide → aquamarine → proc-macro-error2`. On Windows, install MSVC C++ build tools and the Windows SDK; `waseemos-cli/build.rs` embeds the application icon and manifest resource via `embed-resource` on Windows.
 
 `.cargo/config.toml` sets `[build] jobs = 1` for this PC. **Run Cargo commands sequentially**, never overlapping on one target directory (overlapping builds historically caused OS error 112 disk space failures and lock contention). Faster machines may override `--jobs`.
 
@@ -531,48 +582,24 @@ cargo build --release -p waseemos-cli --locked
 
 `cargo test` builds test harness binaries in `target/debug/deps/` — it does **not** produce `target/debug/waseemos.exe`. Only `cargo build` (or `cargo build -p waseemos-cli`) produces `target/debug/waseemos.exe`.
 
-### Current snapshot verification (this source tree — locally observed)
+## Verification status
 
-Environment: Windows (`win32`), `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, Node `v22.23.4`; real media tests used `ffmpeg version N-92722-gf22fcd4483` and `ffprobe version 2023-02-13-git-2296078397-essentials_build-www.gyan.dev`. `.git` directory is **absent** from this snapshot (commit hashes and GitHub Actions runs cannot be checked against git locally). `docker` CLI is not in `PATH` (`docker: command not found`, exit 127). The latest pass implements the P1 batch 6 item `W-P1-15` (truthful channel capability metadata + unsupported channel gating); evidence is recorded in [verification/verification-p1-batch6.json](verification/verification-p1-batch6.json). Earlier batch evidence: [verification/verification-p1-batch5.json](verification/verification-p1-batch5.json), [verification/verification-p1-batch4.json](verification/verification-p1-batch4.json), [verification/verification-p1-batch3.json](verification/verification-p1-batch3.json), [verification/verification-p1-batch2.json](verification/verification-p1-batch2.json), [verification/verification-p1-batch1.json](verification/verification-p1-batch1.json), [verification/verification-p0-batch1.json](verification/verification-p0-batch1.json), [verification/verification-p0-batch2.json](verification/verification-p0-batch2.json). Earlier batch evidence remains in [verification/verification-p0-batch1.json](verification/verification-p0-batch1.json), [verification/verification-p0-batch2.json](verification/verification-p0-batch2.json) and [verification/verification-p1-batch1.json](verification/verification-p1-batch1.json).
+The repository pins Rust `1.99.1` and the `wasm32-wasip1` target in `rust-toolchain.toml` and patches `proc-macro-error2` via `vendor/proc-macro-error2` so the build runs cleanly under Rust 1.99 without future-incompatibility warnings. Scoped adapter evidence is recorded in [verification/verification-p2-channel-actor-2026-12-28.json](verification/verification-p2-channel-actor-2026-12-28.json), [verification/verification-p3-slot-catalog-2026-12-28.json](verification/verification-p3-slot-catalog-2026-12-28.json), [verification/verification-p4-trust-primitives-2026-12-28.json](verification/verification-p4-trust-primitives-2026-12-28.json), and [verification/verification-p5-wasi-host-2026-12-29.json](verification/verification-p5-wasi-host-2026-12-29.json).
 
-| Check | Observed result | What it proves / does not prove |
-| --- | --- | --- |
-| `cargo test --workspace --all-targets --locked` | **Exit 0**; 48 test-result suites: **297 passed, 0 failed, 6 ignored**. Only warning: `proc-macro-error2 v2.0.1` future-incompatibility notice. Requires real `ffmpeg`/`ffprobe` on `PATH` (or `WASEEMOS_TEST_FFMPEG`/`WASEEMOS_TEST_FFPROBE`) for the media pipeline tests | Proves offline unit and integration tests pass on rustc 1.99.1, including strict-config (`config_strictness.rs` 4), HTTP auth-before-body + doctor binary (`http_chat_errors.rs` 3, `doctor.rs` 5), channel-capability WS gating (`channel_capabilities.rs` 1 + `waseemos-types` 5), real OS process-tree (`process_tree.rs` 3), memory dedup/provenance/read-after-write (`waseemos-memory` 8, `memory` tool 2), real FFmpeg/ffprobe pipeline (`media_pipeline.rs` 9), multipart transcription (`transcription_http.rs` 10), agent media tools (`media_tools.rs` 7), plus the P0/P1 regressions. 6 ignored = 4 pre-existing opt-in external tests + 2 new opt-in live transcription tests. Does **not** prove live AI inference, live hosted transcription, live messaging channels or Docker |
-| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | **Exit 0**; **zero Clippy warnings/errors**; only the `proc-macro-error2 v2.0.1` future-incompat note | Strict lint gate passes on rustc 1.99.1 |
-| `cargo metadata --no-deps --format-version 1` | **Succeeded**; `Cargo.lock` parsed with `tomllib`: **691** packages, **16** `waseemos-*` packages at `0.1.0` | Workspace manifests and lockfile are internally consistent (`--locked` checks also passed in test/clippy) |
-| `python scripts/check-deps.py` | **Exit 0**; `crates_checked=16`, `unused_dependency_findings=0`, `workspace_dep_unused_by_crates=0` | Conservative identifier audit confirms no declared dependency (or workspace dependency entry) is unreferenced in its crate source (`W-P1-05`) |
-| Static web/asset verification (`web_static_verify.py`) | **Script exit 0** | All web JS modules pass `node --check` (`web_js_syntax_failures=0`); `index.html` and `webchat_ui.html` tag-balanced with 0 duplicate IDs; 25-file `assets.rs` allowlist matches referenced local URLs; JS-referenced DOM IDs all exist in `index.html`; CSS files braces-balanced with local allowlisted `url(...)` and no CDN URLs; `brand.svg` and `logo.svg` are clean XML single `<svg>`/`<image>` wrappers with 0 `<script>`, 0 `<foreignObject>`, 0 external hrefs; branding SHA-256 hashes match `verification/branding-provenance.json`; Tantivy fixture `SHA256SUMS` **10/10 OK** |
-| `cargo fmt --all -- --check` | **Exit 0** (empty diff) | Formatting gate passes against `rustfmt.toml` |
-| `cargo build --workspace --all-targets --locked` | **Exit 0**; produced `target/debug/waseemos.exe` (**100,166,656** bytes, SHA-256 `9bf364168930ebc66f4f26b25dd44eac247dbcf597fdecebc15121f7d4760faf`) after the P1 batch 6 fixes | All workspace binaries, libraries, tests, examples and benches compile into runnable artifacts on rustc 1.99.1. Only warning: the `proc-macro-error2 v2.0.1` future-incompat note |
-| Real local binary E2E smoke (`local_binary_smoke.py` against `target/debug/waseemos.exe`) | **Script exit 0** (`script_ok: true`), **33/33 checks passed**; binary SHA-256 matches build above; both `gateway.stop` shutdowns exit **0** without force-kill; canary token, API key and webhook secret absent from JSONL logs/stderr while `http_request` events present. `auth.status` returns `ok:true` `{"status":"signed_in","message":"Logged in using ChatGPT"}` (`W-P0-01`); `cron.delete` for a nonexistent ID returned `deleted:true` in that historical smoke (`W-P1-09` fixed subsequently) | Exercises the real built executable over real TCP HTTP/WebSockets with isolated temp `WASEEMOS_HOME` (health, unique `x-request-id`, exact embedded CSS bytes, Host/Origin guards, `token` vs `none` auth modes, `config.get` redaction, real `auth.status` Codex CLI integration, real HMAC webhook + replay 409 + bad signature 401 + WS `webhook.received` broadcast receipt, session persistence across restart, graceful `gateway.stop` exit code 0, secret-free logs). **Not a model inference test** |
+Docker/container scans, cross-platform CI runs, live provider calls, and live channel delivery remain separate environment-gated checks. Historical verification records in [verification/](verification/) apply only to their recorded dates and source snapshots.
 
-**Six `#[ignore]` opt-in external tests were not run** (cargo reported them as ignored):
-1. `crates/waseemos-agent/src/tools/desktop/native/tests.rs:26` — unlocked interactive Windows desktop.
-2. `crates/waseemos-agent/tests/host_browser.rs:27` — real Chromium/Edge browser (optional `WASEEMOS_BROWSER_PATH`).
-3. `crates/waseemos-browser/src/lib.rs:155` — installed Chromium/Edge browser.
-4. `crates/waseemos-gateway/tests/live_ollama.rs:7` — real Ollama server (`WASEEMOS_LIVE_MODEL`, default `ollama/qwen3:0.6b`).
-5. `crates/waseemos-media/tests/live_transcription.rs` `live_hosted_transcription_recognizes_known_words` — requires `OPENAI_API_KEY` and live network (synthesizes speech via TTS, transcribes it, asserts known words).
-6. `crates/waseemos-media/tests/live_transcription.rs` `live_local_whisper_transcribes_real_speech` — requires a real `whisper.cpp` binary, a `.bin`/`.gguf` model file and a speech WAV (`WASEEMOS_TEST_WHISPER_BIN`, `WASEEMOS_TEST_WHISPER_MODEL`, `WASEEMOS_TEST_SPEECH_WAV`, `WASEEMOS_TEST_SPEECH_EXPECT`).
+Recommended local gates:
 
-### Not verified locally / outside this pass
+```powershell
+cargo fmt --all -- --check
+cargo test --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo build --workspace --all-targets --locked
+python scripts/verify-docs.py
+python scripts/check-deps.py
+```
 
-- **Docker build, container smoke, Trivy and Gitleaks:** Docker CLI absent from `PATH` on this machine (exit 127). Container/CI results below are historical records from another checkout, not re-run here.
-- **Live AI inference and live transcription:** No hosted provider API keys were used and live Ollama inference was not run in this pass. All provider stream tests that ran are local wire fixtures (`protocol_streams.rs`, `responses_protocol.rs`) or scripted `AiProvider` test queues. The opt-in live hosted transcription test (`OPENAI_API_KEY`) and live local whisper test were not run; hosted transcription is verified against a local HTTP fixture that records the real multipart bodies, and local whisper is verified with a test-only process fixture that writes the real output file. `provider_probe` exists for manual live checks but was not run against a live service here.
-- **FFmpeg versions:** Local real-media tests ran with FFmpeg 4.1-dev (`N-92722-gf22fcd4483`) and ffprobe 2023-02-13; newer FFmpeg releases (installed by CI on all three runners) were not executed on this machine.
-- **Live messaging channels:** None of Telegram, Discord, Slack, WhatsApp, Signal, iMessage or BlueBubbles was tested against a live account or server. BlueBubbles routes and serde are now verified against the upstream BlueBubbles Server source and covered by a local axum HTTP fixture (`bluebubbles_http.rs`, `W-P0-08`), but no real BlueBubbles Server or iMessage account was exercised (`W-P2-06`).
-- **CDP `ui_probe` and `agent_settings_probe`:** Not run in this pass (`reference.webp` also absent).
-- **Git and CI authenticity:** Because `.git` is absent and `target/` verification logs from prior runs are absent, commit hashes (`cfdf04f`, `26a00837`, `601f3742`) and GitHub Actions run IDs below come from committed JSON records and could not be verified against Git history.
-
-### Historical verification records (earlier checkout at `C:\Users\waseem\Desktop\waseemos-rust`)
-
-These claims come from the committed `verification/verification-*.json` files and `IMPLEMENTATION.md`, **not** from this local machine's execution in this pass. **Root `waseemos.exe` is not included in this source snapshot** (its absence was verified on disk); build your own binary with `cargo build -p waseemos-cli --locked`. Historical records also reference `target/*.log`, `build-check.log` and external `C:\Users\waseem\Desktop\waseemos-rust\...` paths that are not present in this source tree — `WORK.md` now requires self-contained verification JSONs with inline summaries and hashes for future work.
-
-- [Docker and tracing verification](verification/verification-docker-tracing.json) (2026-10-18): records EXE SHA-256 `2bb3cc2407dfc1366a38aa9d00917c916592cd0a693f4562b89c2ba22daddb16` (99,174,912 bytes, CI run `39150744974`, source commit `cfdf04fdd82b08efbf69066416fc18b22630f81a` on branch `codex/docker-observability`) with Windows 183 passed / 0 failed / 4 ignored and Linux/macOS 184 / 0 / 3, packaged gateway/panic (exit 101)/TUI checks (comprehensive executable hash `c2587ac6…`), container run `39153274328` on commit `26a00837f811f84620c4642b1e11fbed13b06ceb` (Distroless Debian 13.7 smoke passed, Trivy 0 findings across 14 packages with `vulnerabilities_suppressed: false`) and Gitleaks run `39153274331` success. It also honestly records earlier **failed** Trivy runs (`39107670393` with 77 HIGH/CRITICAL, `39150744932` with 43 HIGH) and a staging failure (`39152951421`), plus `not_run` live model status.
-- [Agent verification](verification/verification-agent-upgrade.json) (2026-10-17): records EXE SHA-256 `c63378c9bc2b105074b2092e33d774d792647575fed49b64e330ffb0d3b6c1b2` (104,942,080 bytes), 180 passed / 0 failed / 4 ignored, 3 real native browser tests passed, settings persisted via Web UI (`max_rounds: 77`) and TUI F6/F12 checks, and explicitly records live model `not_run` because Ollama was unavailable and policy blocked starting it.
-- [Terminal navigation](verification/verification-terminal-navigation.json) and [theme verification](verification/verification-themed-ui.json) (2026-10-17): historical records that include real Ollama `qwen3:1.7b` replies (`"11 plus 12 is 23."` and `"15"`) and web-off `/` 503 / health 200 checks; [monochrome verification](verification/verification-monochrome.json) records 160 pass / 2 ignored and `ui_probe` exit 0. All refer to earlier build hashes.
-
-CI workflow definitions in `.github/workflows/` (`ci.yml`, `container.yml`, `secrets.yml`) describe what CI will run; their presence alone is not evidence of a passing run. Local source organization is documented in [ARCHITECTURE.md](ARCHITECTURE.md). Branding provenance is recorded in [verification/branding-provenance.json](verification/branding-provenance.json).
-
+See [WORK.md](WORK.md) for the binding Definition of Done, evidence requirements and the three remaining repository backlog items. See [verification/](verification/) for scoped result records and their source hashes.
 ## License
 
 The project is copyright Muhammad Waseem Akram (Waseem Jutt). Use and redistribution terms are in [LICENSE](LICENSE).

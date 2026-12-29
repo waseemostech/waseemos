@@ -248,6 +248,24 @@ Rules learned from verified runs on this Windows machine:
 
 All facts in this section were checked directly against `D:/waseemos-rust-codex-docker-observability` in this pass (2026-12-24). Local results, historical records and unverified claims are kept strictly separate.
 
+### Current-source addendum (2026-12-28)
+
+The pre-Phase-2 baseline is historical. Current `crates/waseemos-channels/src/manager.rs` assigns each channel to one actor task with a bounded mailbox; registry and admission locks never cross channel I/O. Startup only opens send admission after confirmed connection. Stop closes admission, drains accepted commands, calls the channel stop and retains the actor for restart. Actor panic/closure, timeout, cancellation, failure, queue saturation and shutdown cases have test coverage. Verification: `verification/verification-p2-channel-actor-2026-12-28.json` records `cargo fmt --all -- --check`, 60 workspace test suites (398 passed / 0 failed / 7 ignored), strict workspace Clippy and workspace all-target build, all exit 0. The gates used `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_TEST_DEBUG=0` after freeing 44.2 GiB of disposable `target/debug` artifacts from a drive with 51 MiB free. No live channel delivery was attempted.
+
+### Phase 3 current-source addendum (2026-12-28)
+
+`crates/waseemos-gateway/src/adapter_slots.rs` now owns a static, ordered 23-slot descriptor table. The authenticated read-only `adapters.slots.list` RPC joins one RuntimeSettings snapshot, ChannelManager status rows and the current tool registry policy without persisting a second source of truth. The generic WebSocket slot remains unimplemented; gateway control transport is not reported as a client adapter. The CLI command `waseemos adapters slots list [--json]` renders separate code, availability, config, enablement, connection and platform columns. The protocol exposes 48 live methods and allows this read-only method during `agent.send` streaming.
+
+Verification: full workspace tests passed (61 suites, 403 passed / 0 failed / 7 ignored), strict all-target/all-feature Clippy and all-target build passed, as did format and docs checks. Exact commands, durations, key-file hashes and limits are in `verification/verification-p3-slot-catalog-2026-12-28.json`. Local BlueBubbles fixture coverage proves channel connected/stopped state; no real external account delivery or external service login was performed.
+
+### Phase 4 trust-primitives current-source addendum (2026-12-29)
+
+Added the separate `waseemos-adapters` crate with strict package-directory/path validation, a domain-separated SHA-256 digest, Ed25519 approval verification and a SQLite store for trusted public keys, signed approvals and per-permission exact-version grants. Key/grant revocation and monotonic policy revision are enforced by store authorization; old policy approvals stop authorizing calls. CLI supports policy show/advance, key add/list/revoke, approval import, and grant list/revoke; key add requires an independently verified fingerprint. Evidence is in `verification/verification-p4-trust-primitives-2026-12-28.json`. No package execution or Gateway adapter-call path exists yet, and the full workspace was not re-run for this increment.
+
+### Phase 5 immutable package-store slice (2026-12-29)
+
+Added immutable digest-addressed package installation, a restricted Wasmtime WASI Preview 1 host, and authenticated Gateway `adapters.packages.run`. `waseemos adapters packages run <id> <version> --permission <permission> --input-json <json>` and the RPC recheck exact package digest and grant, then run a no-network/no-mounted-files/no-inherited-environment WASI command with fuel, memory, module and I/O caps. Compiled modules are cached by digest (8 maximum); a four-call Gateway semaphore rejects excess concurrent invocations. `wasm32-wasip1` is installed and pinned in `rust-toolchain.toml`. Verification: adapter host/trust tests 11/11; real-binary CLI install/run/tamper test 1/1; authenticated Gateway WASI RPC tests 2/2; 49-method protocol sync tests 3/3; strict all-target/all-feature Clippy for adapters, CLI and Gateway; CLI build; format and docs checks all passed. Evidence: `verification/verification-p5-wasi-host-2026-12-29.json`. No persistent connection lifecycle, mutable slot binding, service/network capability or external account connection is claimed; full-workspace tests and cross-platform CI were not rerun.
+
 ### 2.1 Inventory and static verification
 
 - **File inventory:** **265** files totaling **2,376,966** bytes. **170** `.rs` source files — **170/170 read** during this audit (set-difference coverage check via `check_rs_coverage.py` returned 0 unread `.rs` files). **95** non-`.rs` files, **12** binary files (4 PNG screenshots, 2 byte-identical `.ico` files, 6 Tantivy segment files — plus Tantivy `meta.json`/`SHA256SUMS` text files), **0** symlinks. Per-crate `.rs` line counts summed to **37,359** lines.
@@ -1184,7 +1202,7 @@ Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01
 
 #### W-P1-16 — Real `channels.start`, honest CLI `channels login`/`logout`, and `ChannelManager` lock lifecycle
 
-- **Status:** CLOSED (2026-12-26) — see `verification/verification-p1-batch7.json`
+- **Status:** CLOSED (2026-12-28) â€” `verification/verification-p2-channel-actor-2026-12-28.json`. The earlier re-open and design notes below record the pre-Phase-2 baseline; the actor implementation and workspace verification supersede that status.
 - **Evidence:**
   - `ChannelManager` (`crates/waseemos-channels/src/manager.rs:25–95`) holds global map `RwLock` guards across `.await` calls:
     - `register` `write()` guard `:26` (short map insert — ok).

@@ -68,6 +68,10 @@ pub fn lookup(path: &str) -> Option<(&'static str, &'static [u8])> {
             "application/javascript; charset=utf-8",
             include_bytes!("../assets/features/agent.js"),
         ),
+        "features/adapters.js" => (
+            "application/javascript; charset=utf-8",
+            include_bytes!("../assets/features/adapters.js"),
+        ),
         "styles/base.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../assets/styles/base.css"),
@@ -79,6 +83,10 @@ pub fn lookup(path: &str) -> Option<(&'static str, &'static [u8])> {
         "styles/components.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../assets/styles/components.css"),
+        ),
+        "styles/design.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../assets/styles/design.css"),
         ),
         "styles/layout.css" => (
             "text/css; charset=utf-8",

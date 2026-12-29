@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "verification_id": "p4-trust-primitives-2026-12-28",
+  "date": "2026-12-29",
+  "scope": "Adapter trust primitives, SQLite key/approval/grant storage, immutable approved package installation and integrity listing. No package execution, slot binding or Gateway host enforcement.",
+  "toolchain": {
+    "rustc": "1.99.1",
+    "cargo": "1.99.1"
+  },
+  "checks": [
+    {
+      "command": "cargo test -p waseemos-adapters --locked",
+      "status": "passed",
+      "unit_tests_passed": 9,
+      "unit_tests_failed": 0,
+      "doc_tests_passed": 0,
+      "doc_tests_failed": 0,
+      "coverage": [
+        "immutable digest-addressed package install",
+        "approved package install/list/tamper detection"
+      ]
+    },
+    {
+      "command": "rustfmt --edition 2021 --check crates/waseemos-adapters/src/lib.rs",
+      "status": "passed"
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed",
+      "notes": "Git emitted only its existing CRLF-to-LF warning for crates/waseemos-channels/Cargo.toml."
+    },
+    {
+      "command": "cargo clippy -p waseemos-adapters --all-targets --all-features --locked -- -D warnings",
+      "status": "passed"
+    },
+    {
+      "command": "cargo check -p waseemos-cli --locked",
+      "status": "passed"
+    },
+    {
+      "command": "cargo build -p waseemos-cli --locked",
+      "status": "passed",
+      "duration_seconds": 249
+    },
+    {
+      "command": "cargo clippy -p waseemos-cli --all-targets --all-features --locked -- -D warnings",
+      "status": "passed"
+    },
+    {
+      "command": "waseemos adapters trust policy show|advance; keys add|list; grants list",
+      "status": "passed",
+      "notes": "Smoke-tested with isolated WASEEMOS_HOME temporary directories; used a public RFC 8032 fixture key and independently computed fingerprint. No user trust database was modified."
+    },
+    {
+      "command": "cargo clippy -p waseemos-cli --all-targets --all-features --locked -- -D warnings",
+      "status": "passed",
+      "notes": "Only Cargo future-incompatibility notice for existing proc-macro-error2 dependency."
+    },
+    {
+      "command": "waseemos adapters packages list",
+      "status": "passed",
+      "notes": "Smoke-tested against isolated temporary WASEEMOS_HOME."
+    },
+    {
+      "command": "cargo test -p waseemos-cli --test adapter_packages_cli --locked",
+      "status": "passed",
+      "unit_tests_passed": 1,
+      "unit_tests_failed": 0,
+      "notes": "Real binary test trusts a test key, installs a signed package, lists it, tampers installed bytes, and confirms integrity_ok=false."
+    }
+  ],
+  "coverage": [
+    "deterministic digest and byte-change detection",
+    "strict manifest token and path validation",
+    "package directory loading rejects symlinks and special files",
+    "case-collision rejection",
+    "valid Ed25519 approval and exact package binding",
+    "signature tampering and package tampering rejection",
+    "revoked key and expired approval rejection",
+    "exact-version, exact-permission and expiry grant checks",
+    "SQLite reopen persistence for trusted key and grant",
+    "grant revocation and signing-key revocation fail closed",
+    "policy revision advancement invalidates old approvals and requires fresh signed approval",
+    "unknown signer and expired approval import rejection",
+    "CLI requires independently verified expected key fingerprint",
+    "built CLI policy/key/grant commands run against isolated temporary trust databases",
+    "end-to-end CLI trust-key registration, signed package install, list, and tamper report"
+  ],
+  "source_sha256": {
+    "Cargo.toml": "9e548c809571a85f7b4a1658b87fafc5cd48fed591055b9939a65bfe820bdcb9",
+    "Cargo.lock": "60a33c71ea84aea1016cd3bce0594ee5ec85dd3158010cde19b914c01f4a388f",
+    "crates/waseemos-adapters/Cargo.toml": "c117a545a4f53100056426fca346ecc1344a7159af053e6644ce26044115cf27",
+    "crates/waseemos-adapters/src/lib.rs": "a72822c27ecc748a8cc788814d01077f87cd9adb94e441351e7bb33e870ce061",
+    "crates/waseemos-adapters/src/store.rs": "e0932abc581313f61782641ec67fd81f28099f30d455168d23cba6eb23f2bf98",
+    "crates/waseemos-adapters/src/package_store.rs": "714e1263d36d03744a859e37d8477cbc900ae85617e4fd144ac400772ad9d9a5",
+    "crates/waseemos-cli/Cargo.toml": "59828c6f9c2170376eeb80aae637b7b0d37c7f89b3890e8b3aa581f66d56a956",
+    "crates/waseemos-cli/src/main.rs": "a6e1fe72ebb3fba39adba5523a44a7503abc7133379e959aada4a1b5badb6df9",
+    "crates/waseemos-cli/tests/adapter_packages_cli.rs": "f6bbe7fe49e42ad890321c83342e2dcafcaa08f92e639b712e995f60c25b0364"
+  }
+}

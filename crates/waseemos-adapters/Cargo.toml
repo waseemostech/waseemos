@@ -1,0 +1,23 @@
+[package]
+name = "waseemos-adapters"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Trusted adapter package storage, permission checks, and restricted WASI execution"
+
+[dependencies]
+ed25519-dalek = { workspace = true }
+hex = { workspace = true }
+rusqlite = { workspace = true }
+semver = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+wasmtime = { version = "52.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }
+
+[dev-dependencies]
+wat = "1.264.0"

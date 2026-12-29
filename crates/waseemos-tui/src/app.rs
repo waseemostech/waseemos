@@ -12,6 +12,7 @@ use waseemos_config::WaseemosConfig;
 pub enum View {
     Overview,
     Chat,
+    Adapters,
     Providers,
     Automation,
     Files,
@@ -28,16 +29,17 @@ impl View {
     pub const ALL: [Self; 7] = [
         Self::Overview,
         Self::Chat,
+        Self::Adapters,
         Self::Providers,
         Self::Automation,
         Self::Files,
-        Self::Settings,
         Self::Logs,
     ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Overview => "OVERVIEW",
             Self::Chat => "CHAT",
+            Self::Adapters => "ADAPTERS",
             Self::Providers => "PROVIDERS",
             Self::Automation => "AUTOMATION",
             Self::Files => "FILES",
@@ -74,6 +76,7 @@ pub struct App {
     pub activity: VecDeque<String>,
     pub notice: String,
     pub catalog: Vec<Value>,
+    pub adapter_slots: Vec<Value>,
     pub selected_provider: usize,
     pub provider_form: ProviderForm,
     pub gateway_form: GatewayForm,
@@ -123,6 +126,7 @@ impl App {
                 "Welcome. Use arrow keys to choose a page, then Enter. Buttons also accept clicks."
                     .into(),
             catalog: Vec::new(),
+            adapter_slots: Vec::new(),
             selected_provider: 0,
             provider_form: ProviderForm::default(),
             gateway_form,
@@ -163,6 +167,7 @@ impl App {
         }
         self.view = view;
         match view {
+            View::Adapters => self.actions.push(Action::RefreshAdapters),
             View::Providers => self.actions.push(Action::RefreshProviders),
             View::Automation => self.actions.push(Action::RefreshJobs),
             View::Files => self.actions.push(Action::Browse(self.files.path.clone())),
@@ -177,6 +182,9 @@ impl App {
         if !self.provider_form.editing {
             self.select_provider();
         }
+    }
+    pub fn apply_adapter_catalog(&mut self, value: Value) {
+        self.adapter_slots = value["slots"].as_array().cloned().unwrap_or_default();
     }
     pub fn select_provider(&mut self) {
         if let Some(row) = self.catalog.get(self.selected_provider) {

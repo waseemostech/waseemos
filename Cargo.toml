@@ -18,7 +18,14 @@ members = [
     "crates/waseemos-memory",
     "crates/waseemos-web",
     "crates/waseemos-skills",
+    "crates/waseemos-adapters",
 ]
+
+# proc-macro-error2 2.0.1 re-exports a private `proc_macro` extern crate,
+# which Rust 1.99 reports as a future-incompatible error. Keep this minimal,
+# licensed upstream source patch until upstream publishes a corrected release.
+[patch.crates-io]
+proc-macro-error2 = { path = "vendor/proc-macro-error2" }
 
 [workspace.package]
 version = "0.1.0"
@@ -64,6 +71,9 @@ anyhow = "1"
 # Crypto & Encoding
 base64 = "0.22"
 sha2 = "0.10"
+hex = "0.4"
+ed25519-dalek = "3"
+semver = "1"
 
 # Identifiers
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -121,6 +131,7 @@ waseemos-media = { path = "crates/waseemos-media" }
 waseemos-memory = { path = "crates/waseemos-memory" }
 waseemos-web = { path = "crates/waseemos-web" }
 waseemos-skills = { path = "crates/waseemos-skills" }
+waseemos-adapters = { path = "crates/waseemos-adapters" }
 
 # Browser Automation
 chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes"] }

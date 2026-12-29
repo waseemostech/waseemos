@@ -674,6 +674,45 @@ pub async fn dispatch(
             }
             Ok(json!(rows))
         }
+        Method::AdaptersSlotsList => {
+            let config = state.settings.snapshot().await;
+            let channel_rows = state.channels.status_rows().await;
+            let mut tools = state.tools().clone();
+            tools.configure(&config.agent, config.browser.enabled);
+            crate::adapter_slots::list(params, &config, &channel_rows, &tools)
+        }
+        Method::AdaptersPackagesRun => {
+            let object = params.as_object().ok_or_else(|| {
+                WaseemError::Config("adapter run params must be an object".into())
+            })?;
+            for field in object.keys() {
+                if !matches!(
+                    field.as_str(),
+                    "adapter_id" | "version" | "permission" | "input"
+                ) {
+                    return Err(WaseemError::Config(format!(
+                        "unknown adapter run parameter: {field}"
+                    )));
+                }
+            }
+            let required = |field: &str| {
+                params[field]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        WaseemError::Config(format!("{field} is required and must be a string"))
+                    })
+            };
+            let adapter_id = required("adapter_id")?;
+            let version = required("version")?;
+            let permission = required("permission")?;
+            let input = params
+                .get("input")
+                .ok_or_else(|| WaseemError::Config("input is required".into()))?;
+            state
+                .run_wasm_adapter(adapter_id, version, permission, input)
+                .await
+        }
         Method::GatewaySend => {
             let kind: ChannelKind = serde_json::from_value(params["channel"].clone())?;
             if !kind.has_network_adapter() {

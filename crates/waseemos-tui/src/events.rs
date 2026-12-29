@@ -9,6 +9,7 @@ pub enum Action {
     SaveProvider(ProviderForm),
     SaveGateway(GatewayForm),
     RefreshProviders,
+    RefreshAdapters,
     RefreshJobs,
     RunJob(String),
     DeleteJob(String),
@@ -34,6 +35,7 @@ pub enum UiEvent {
         latency_ms: u64,
     },
     Catalog(Value),
+    Adapters(Value),
     Jobs(Value),
     Sessions(Vec<String>),
     SessionLoaded {

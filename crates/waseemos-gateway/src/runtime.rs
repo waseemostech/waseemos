@@ -17,6 +17,9 @@ use waseemos_types::{
 };
 
 pub struct GatewayState {
+    adapter_data_dir: PathBuf,
+    adapter_host: Arc<waseemos_adapters::wasm_host::WasmHost>,
+    adapter_call_slots: Arc<tokio::sync::Semaphore>,
     image_slots: Arc<tokio::sync::Semaphore>,
     pub(crate) login: crate::login::LoginController,
     pub(crate) plugins: crate::plugins::PluginManager,
@@ -153,6 +156,10 @@ impl GatewayState {
         .await?;
         let pairing = crate::pairing::ChannelPairing::open(data_dir.join("pairing.json")).await?;
         let max_concurrent_runs = config.agents.defaults.max_concurrent_runs;
+        let adapter_host = Arc::new(
+            waseemos_adapters::wasm_host::WasmHost::new(Default::default())
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?,
+        );
         let webhook_receiver = crate::webhook::WebhookReceiver::open(
             config.webhooks.clone(),
             broadcast.clone(),
@@ -171,6 +178,9 @@ impl GatewayState {
                 })
             }));
             Self {
+                adapter_data_dir: data_dir.clone(),
+                adapter_host,
+                adapter_call_slots: Arc::new(tokio::sync::Semaphore::new(4)),
                 image_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 login: Default::default(),
                 plugins: crate::plugins::PluginManager::new(data_dir.join("plugins")),
@@ -207,6 +217,66 @@ impl GatewayState {
     /// Global run permits currently free (diagnostics/tests).
     pub fn available_run_slots(&self) -> usize {
         self.run_slots.available_permits()
+    }
+
+    /// Execute one approved WASI call without publishing adapter state as an
+    /// active connection. The call is bounded, serialized through a four-slot
+    /// admission limit, and authorized against the current durable trust DB.
+    pub async fn run_wasm_adapter(
+        &self,
+        adapter_id: &str,
+        version: &str,
+        permission: &str,
+        input: &serde_json::Value,
+    ) -> Result<serde_json::Value, WaseemError> {
+        if adapter_id.is_empty()
+            || adapter_id.len() > 128
+            || version.is_empty()
+            || version.len() > 128
+            || permission.is_empty()
+            || permission.len() > 256
+        {
+            return Err(WaseemError::Config(
+                "invalid adapter invocation identity or permission".into(),
+            ));
+        }
+        let input = serde_json::to_vec(input)?;
+        if input.len() > waseemos_adapters::wasm_host::MAX_WASM_REQUEST_BYTES {
+            return Err(WaseemError::Config("adapter input exceeds 1 MiB".into()));
+        }
+        let permit = self
+            .adapter_call_slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| WaseemError::Gateway("adapter call capacity is busy".into()))?;
+        let package_root = self.adapter_data_dir.join("adapters").join("packages");
+        let trust_path = self.adapter_data_dir.join("adapters").join("trust.db");
+        let adapter_id = adapter_id.to_owned();
+        let version = version.to_owned();
+        let permission = permission.to_owned();
+        let host = self.adapter_host.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let trust = waseemos_adapters::store::TrustStore::open(trust_path)
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?;
+            let packages = waseemos_adapters::package_store::PackageStore::open(package_root)
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?;
+            let (_, package) = packages
+                .find_exact(&adapter_id, &version)
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?
+                .as_secs();
+            let output = host
+                .invoke_loaded(&package, &trust, &permission, &input, now)
+                .map_err(|error| WaseemError::Gateway(error.to_string()))?;
+            serde_json::from_slice(&output).map_err(|error| {
+                WaseemError::Gateway(format!("adapter returned invalid JSON: {error}"))
+            })
+        })
+        .await
+        .map_err(|error| WaseemError::Gateway(format!("adapter worker failed: {error}")))?
     }
     async fn session_gate(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.run_gate

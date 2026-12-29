@@ -1,0 +1,31 @@
+sequenceDiagram
+  actor Caller
+  participant Manager as ChannelManager
+  participant Gate as Per-channel admission gate
+  participant Queue as Bounded channel mailbox
+  participant Actor as Channel owner task
+  participant Platform as External messaging platform
+
+  Caller->>Manager: send_message(kind, target, message)
+  Manager->>Gate: Check accepting state
+  alt Channel is stopped or stopping
+    Gate-->>Manager: Reject
+    Manager-->>Caller: ChannelNotConnected
+  else Channel is accepting
+    Gate->>Queue: Enqueue Send
+    Queue->>Actor: Process Send
+    Actor->>Platform: Real channel send
+    Platform-->>Actor: Actual result or error
+    Actor-->>Caller: Return actual result
+  end
+
+  Caller->>Manager: stop_channel(kind)
+  Manager->>Gate: Set accepting=false
+  Manager->>Queue: Enqueue Stop after accepted sends
+  Queue->>Actor: Drain earlier accepted commands
+  Actor->>Platform: Real channel stop
+  Platform-->>Actor: Actual stop result
+  Actor-->>Caller: Stopped or truthful timeout/failure
+
+  Note over Gate,Queue: No async lock is held while channel I/O awaits.
+  Note over Gate,Queue: Full queue returns Overloaded; commands are never silently dropped.

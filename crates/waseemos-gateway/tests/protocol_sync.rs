@@ -486,7 +486,7 @@ fn method_table_matches_protocol_source_of_truth() {
         .map(|method| method.as_str())
         .collect::<Vec<_>>();
     assert_eq!(enum_names, LIVE_METHODS);
-    assert_eq!(LIVE_METHODS.len(), 47);
+    assert_eq!(LIVE_METHODS.len(), 49);
     let (declared, readme) = readme_method_table();
     assert_eq!(declared, LIVE_METHODS.len(), "README heading count");
     assert_eq!(readme, LIVE_METHODS);

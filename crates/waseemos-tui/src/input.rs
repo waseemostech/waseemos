@@ -304,6 +304,11 @@ impl App {
                 KeyCode::End => self.scroll = 0,
                 _ => {}
             },
+            View::Adapters => {
+                if key.code == KeyCode::Enter || key.code == KeyCode::Char('r') {
+                    self.actions.push(Action::RefreshAdapters);
+                }
+            }
             View::Overview => {
                 if key.code == KeyCode::Enter {
                     self.navigate(View::Chat);
