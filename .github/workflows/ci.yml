@@ -104,4 +104,7 @@ jobs:
           hash_a="$(sha256sum "$binary_a" | cut -d' ' -f1)"
           hash_b="$(sha256sum "$binary_b" | cut -d' ' -f1)"
           printf 'release_a_sha256=%s\nrelease_b_sha256=%s\n' "$hash_a" "$hash_b"
-          test "$hash_a" = "$hash_b"
+          if [ "$hash_a" != "$hash_b" ]; then
+            python3 scripts/repro-diff.py "$binary_a" "$binary_b"
+            exit 1
+          fi
