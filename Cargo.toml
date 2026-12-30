@@ -33,7 +33,7 @@ edition = "2021"
 authors = ["Muhammad Waseem Akram (Waseem Jutt) <03164290739>"]
 license-file = "LICENSE"
 repository = "https://github.com/waseemostech/waseemos"
-description = "WaseemOS — Personal AI Assistant (Rust)"
+description = "WaseemOS — self-hosted personal AI assistant and automation gateway in one Rust binary"
 
 [workspace.dependencies]
 # Async Runtime
@@ -103,16 +103,12 @@ twilight-gateway = "0.16"
 twilight-http = "0.16"
 twilight-model = "0.16"
 
-
-
 # Async trait
 async-trait = "0.1"
 
 # Streams
 tokio-stream = "0.1"
 bytes = "1"
-
-# Testing
 
 # Internal crates
 waseemos-types = { path = "crates/waseemos-types" }
@@ -138,8 +134,6 @@ chromiumoxide = { version = "0.9.1", default-features = false, features = ["byte
 
 # Search & Memory
 tantivy = "0.27"
-
-
 
 [profile.release]
 opt-level = 3

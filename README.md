@@ -2,101 +2,187 @@
 
 <p align="center"><img src="crates/waseemos-web/assets/logo.svg" alt="WaseemOS" width="360"></p>
 
-**WaseemOS** is a self-hosted personal AI Os Platforme and operator gateway written in Rust — one authenticated binary combining a native terminal UI (`waseemos tui`), an embedded browser workspace, streaming multi-provider agent/tool orchestration, durable crash-safe sessions, persistent cron automation, HMAC webhooks, and 7 wired messaging channel adapters. It runs strictly local-first (no Node.js runtime, no bundled model weights, no fake stubs): every capability validates real prerequisites, isolates external/untrusted work behind explicit trust boundaries, and reports missing dependencies honestly.
+<p align="center"><strong>Self-hosted personal AI assistant and automation gateway in one Rust binary.</strong></p>
+
+**WaseemOS** connects the models you choose — Anthropic, OpenAI, Gemini, Ollama, AWS Bedrock or the official Codex CLI — to your files, terminal, browser and messaging apps through a single authenticated local gateway. It ships with a terminal UI and an embedded web UI, keeps sessions, schedules and webhooks on your own machine, and runs natively on Windows, Linux and macOS or as a hardened container.
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-1.99.1-DEA584?logo=rust&logoColor=white" alt="Rust 1.99.1">
+  <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-4C8EBF" alt="Windows, Linux, macOS">
+  <img src="https://img.shields.io/badge/License-Proprietary-D9534F" alt="License: Proprietary">
+  <a href="https://github.com/waseemostech/waseemos/actions"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="CI: GitHub Actions"></a>
+</p>
 
 ### At a glance
 
 | Pillar | What actually runs in this workspace |
 | --- | --- |
-| **Dual operator UIs, one Gateway** | Native `ratatui` TUI and zero-CDN embedded Web UI share the same authenticated HTTP/WebSocket control plane (`49` live JSON-RPC methods, `27` fixed in-binary web assets). |
-| **Multi-provider streaming agent** | Native adapters for Anthropic, OpenAI (Chat & Responses), Google Gemini, Ollama, AWS Bedrock CLI, and official Codex CLI, plus 8 OpenAI-compatible presets, adaptive `SKILL.md` loading (64 KiB cap), and whole-turn token-budget compaction. |
-| **Real host & sandboxed tools** | File/search/plan/memory (Tantivy BM25), isolated CDP Chromium/Edge, Windows desktop control, opt-in FFmpeg/Whisper media pipeline, process-tree-managed shell (`exec`/`process`), and opt-in Docker `sandbox_exec`. |
-| **Automation & messaging** | SQLite-backed cron scheduler (`cron.db`), durable HMAC webhooks with replay protection (`webhooks.db`), pairing/allowlist routing, and actor-owned channel adapters for WhatsApp, Telegram, Discord, Slack, Signal, iMessage, and BlueBubbles. |
-| **Trust-first adapter runtime** | Read-only 23-slot catalog (`adapters.slots.list`), SQLite Ed25519 trust store (no private keys stored), immutable digest-addressed package store, and bounded one-shot WASI Preview 1 execution (`adapters.packages.run`). |
-| **Hardened deployment** | Static `musl` Linux container on `gcr.io/distroless/static-debian13:debug-nonroot` (`65532:65532`, read-only root, dropped caps), Windows/Linux/macOS native builds, pinned Rust `1.99.1` + `wasm32-wasip1`. |
+| **Two operator UIs, one gateway** | Native `ratatui` terminal UI and a zero-CDN embedded web UI share the same authenticated HTTP/WebSocket control plane (`49` live JSON-RPC methods, `27` fixed in-binary web assets). |
+| **Multi-provider streaming agent** | Native adapters for Anthropic, OpenAI (Chat and Responses), Google Gemini and Ollama, plus AWS Bedrock CLI and official Codex CLI, 8 OpenAI-compatible presets, adaptive `SKILL.md` loading (64 KiB cap) and whole-turn token-budget compaction. |
+| **Real host and sandboxed tools** | File, search, plan and memory tools (Tantivy BM25), isolated CDP Chromium/Edge, Windows desktop control, opt-in FFmpeg/Whisper media pipeline, process-tree-managed shell (`exec`/`process`) and opt-in Docker `sandbox_exec`. |
+| **Automation and messaging** | SQLite-backed cron scheduler (`cron.db`), durable HMAC webhooks with replay protection (`webhooks.db`), pairing/allowlist routing and actor-owned adapters for WhatsApp, Telegram, Discord, Slack, Signal, iMessage and BlueBubbles. |
+| **Trust-first adapter runtime** | Read-only 23-slot catalog (`adapters.slots.list`), SQLite Ed25519 trust store (no private keys stored), immutable digest-addressed package store and bounded one-shot WASI Preview 1 execution (`adapters.packages.run`). |
+| **Hardened deployment** | Static `musl` Linux container on `gcr.io/distroless/static-debian13:debug-nonroot` (`65532:65532`, read-only root, dropped capabilities), native Windows/Linux/macOS builds, pinned Rust `1.99.1` with `wasm32-wasip1`. |
 
-> **Honest status boundary:** Source-backed tests, Clippy, docs/protocol sync, and local probes are recorded in [WORK.md](WORK.md) and [verification/](verification/). Docker image scans, cross-platform CI runs, and live third-party provider/channel accounts remain environment-dependent gates and are never claimed without real evidence.
+> **Status, stated plainly:** What is verified and how is recorded in [STATUS.md](STATUS.md), [WORK.md](WORK.md) and [verification/](verification/). Hosted CI runs format checks, tests, strict Clippy, a RustSec audit, a reproducible-release hash comparison, the container build with its smoke test, and Trivy/Gitleaks scans on every push. Live third-party model and channel accounts are not exercised by CI and are only claimed with recorded evidence.
 
 ## How WaseemOS works
 
+### System architecture
+
 ```mermaid
 flowchart LR
-    subgraph Clients["Operator & integration clients"]
-        CLI["CLI (waseemos)"]
-        TUI["Terminal UI"]
-        WEB["Embedded Web UI"]
-        MSG["Messaging channels"]
+    subgraph Clients["Operator and integration clients"]
+        direction TB
+        TUI["Terminal UI<br/>(ratatui)"]
+        WEB["Embedded Web UI<br/>(zero-CDN SPA)"]
+        CLI["CLI<br/>(waseemos)"]
+        MSG["Messaging channels<br/>WhatsApp · Telegram · Discord<br/>Slack · Signal · iMessage · BlueBubbles"]
         HOOK["HMAC webhooks"]
     end
 
-    subgraph Gateway["WaseemOS Gateway (single authenticated process)"]
-        RPC["HTTP & WS API\n(49 live methods)"]
-        RUN["Agent runtime\n(run_gate + global semaphore)"]
-        SESS["Session store\n(atomic JSON + quarantine)"]
-        CRON["Cron scheduler\n(SQLite)"]
-        CH["ChannelManager\n(1 actor / channel)"]
-        SLOTS["Adapter catalog\n(23 read-only slots)"]
-        TRUST["TrustStore\n(Ed25519 + policy_revision)"]
-        PKG["PackageStore\n(immutable SHA-256)"]
-        WASM["WasmHost\n(one-shot WASI Preview 1)"]
+    subgraph Gateway["WaseemOS gateway — one authenticated process"]
+        direction TB
+        API["HTTP and WebSocket API<br/>auth · Origin/Host checks · 49 RPC methods"]
+        RUN["Agent runtime<br/>per-session gate · global run limit"]
+        TOOLS["Tool registry<br/>policy · workspace scope · exec approvals"]
+        CRON["Cron scheduler<br/>SQLite"]
+        CHAN["Channel manager<br/>one actor per channel"]
+        HOOKS["Webhook receiver<br/>HMAC · replay protection"]
+        ADAPT["Adapter runtime<br/>slot catalog · trust store · package store · WASI host"]
     end
 
-    LLM["Model providers & local runtimes"]
-    TOOLS["Host / Docker / Browser / Media / BM25"]
-    DATA[("WASEEMOS_HOME\nJSON5, sessions, SQLite, logs")]
+    subgraph Local["Local state (WASEEMOS_HOME)"]
+        direction TB
+        CFG["waseemos.json<br/>(JSON5)"]
+        SESS["Sessions<br/>(atomic JSON)"]
+        DB[("cron.db · webhooks.db<br/>trust.db")]
+        LOGS["JSONL logs"]
+    end
 
-    CLI --> RPC
-    TUI --> RPC
-    WEB --> RPC
-    HOOK --> RPC
-    MSG <--> CH
-    RPC --> RUN
-    RPC --> CH
-    RPC --> CRON
-    RPC --> SLOTS
-    RPC --> PKG
-    RPC --> WASM
+    subgraph External["External services and runtimes"]
+        direction TB
+        LLM["Model providers<br/>and local Ollama"]
+        HOST["Host tools<br/>files · shell · browser · desktop · media"]
+        DOCKER["Docker sandbox<br/>(opt-in)"]
+    end
+
+    TUI --> API
+    WEB --> API
+    CLI --> API
+    HOOK --> HOOKS
+    MSG <--> CHAN
+    API --> RUN
+    API --> CRON
+    API --> CHAN
+    API --> ADAPT
     CRON --> RUN
-    CH --> RUN
-    RUN <--> SESS
-    RUN --> LLM
+    CHAN --> RUN
+    HOOKS --> RUN
     RUN --> TOOLS
-    PKG --> TRUST
-    WASM --> TRUST
-    SESS --> DATA
-    CRON --> DATA
-    RPC --> DATA
-    TRUST --> DATA
-    WASM -. "bounded JSON stdin/stdout;\nno network or host FS" .-> RPC
+    RUN --> LLM
+    TOOLS --> HOST
+    TOOLS --> DOCKER
+    RUN --> SESS
+    CRON --> DB
+    HOOKS --> DB
+    ADAPT --> DB
+    API --> CFG
+    API --> LOGS
+
+    classDef client fill:#EDE7F6,stroke:#5E35B1,color:#1F1A2E
+    classDef core fill:#E0F2F1,stroke:#00796B,color:#10302B
+    classDef state fill:#FFF3E0,stroke:#EF6C00,color:#3B2200
+    classDef ext fill:#F5F5F5,stroke:#616161,color:#212121,stroke-dasharray:4 3
+    class TUI,WEB,CLI,MSG,HOOK client
+    class API,RUN,TOOLS,CRON,CHAN,HOOKS,ADAPT core
+    class CFG,SESS,DB,LOGS state
+    class LLM,HOST,DOCKER ext
 ```
+
+Everything an operator or integration can do enters through one authenticated API. The agent runtime is the only component that calls models and tools, and every subsystem owns its own persistence.
+
+### Agent request lifecycle
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User
-    participant UI as TUI / Web UI / CLI
-    participant GW as Gateway (runtime.rs)
-    participant AI as AiProvider
-    participant TL as ToolRegistry
-    participant DB as SessionStore
+    participant Client as TUI / Web UI / CLI / Channel
+    participant Gateway
+    participant Session as Session store
+    participant Provider as Model provider
+    participant Tools as Tool registry
 
-    User->>UI: Send prompt (optional image/model/thinking)
-    UI->>GW: agent.send / POST /api/chat
-    GW->>DB: Append user turn (is_processing = true)
-    loop Up to max_rounds
-        GW->>AI: Stream compacted whole turns + active skills
-        AI-->>UI: agent.thinking / agent.delta / agent.context
-        opt Tool requested
-            GW->>TL: Enforce ToolPolicy, workspace scope & exec approval
-            TL-->>GW: Bounded ToolResult
-            GW->>DB: Atomic checkpoint
+    User->>Client: Send a message
+    Client->>Gateway: agent.send (authenticated WebSocket or POST /api/chat)
+    Gateway->>Gateway: Validate input, take the session slot and a global run permit
+    Gateway->>Session: Persist the user turn and mark the session busy
+    loop Until the answer is complete or agent.max_rounds is reached
+        Gateway->>Provider: Send the compacted conversation
+        Provider-->>Client: Stream agent.thinking / agent.delta events
+        opt The model requests a tool
+            Gateway->>Tools: Run the tool after policy and access checks
+            opt A shell command needs approval
+                Gateway-->>Client: exec.approval.requested
+                Client-->>Gateway: exec.approvals.resolve (allow or deny)
+            end
+            Tools-->>Gateway: Bounded tool result
+            Gateway->>Session: Atomic checkpoint
         end
     end
-    GW->>DB: Finalize turn (is_processing = false)
-    GW-->>UI: Complete (or interrupted = true on abort/timeout)
+    Gateway->>Session: Persist the final turn
+    Gateway-->>Client: Done, with the session ID
 ```
 
-For deep subsystem mechanics — channel actor stop/send ordering, WASI trust verification, persistence locking, and the 18-crate dependency map — read [ARCHITECTURE.md](ARCHITECTURE.md).
+If the client disconnects, aborts or the deadline passes, the gateway keeps the partial answer, closes any unfinished tool call with an error result and marks the turn as interrupted, so a session is never left half-written.
+
+### Deployment and trust boundaries
+
+```mermaid
+flowchart TB
+    subgraph Native["Native process (Windows, Linux, macOS)"]
+        direction LR
+        NATIVE_BIN["waseemos<br/>gateway + TUI + web UI"]
+        NATIVE_HOME["WASEEMOS_HOME<br/>config · sessions · SQLite · logs"]
+        NATIVE_BIN --- NATIVE_HOME
+    end
+
+    subgraph Container["Hardened container (Linux)"]
+        direction LR
+        CONT_BIN["waseemos (static musl)<br/>UID/GID 65532 · read-only root<br/>all capabilities dropped"]
+        CONT_HOME["mounted volumes<br/>data · workspace"]
+        CONT_BIN --- CONT_HOME
+    end
+
+    subgraph Untrusted["Outside the trust boundary"]
+        direction LR
+        PROVIDERS["Model APIs and local Ollama"]
+        PLATFORMS["Messaging platforms"]
+        SANDBOX["Docker sandbox<br/>no network · read-only root"]
+        WASM["WASI adapter modules<br/>one call · bounded CPU and memory<br/>no network, files or credentials"]
+    end
+
+    OPERATOR["Operator<br/>loopback by default<br/>token or password required on a network bind"]
+
+    OPERATOR --> Native
+    OPERATOR --> Container
+    Native --> PROVIDERS
+    Native --> PLATFORMS
+    Container --> PROVIDERS
+    Container --> PLATFORMS
+    Native -. opt-in .-> SANDBOX
+    Native -. signed and approved only .-> WASM
+
+    classDef trusted fill:#E0F2F1,stroke:#00796B,color:#10302B
+    classDef operator fill:#EDE7F6,stroke:#5E35B1,color:#1F1A2E
+    classDef untrusted fill:#F5F5F5,stroke:#616161,color:#212121,stroke-dasharray:4 3
+    class OPERATOR operator
+    class NATIVE_BIN,NATIVE_HOME,CONT_BIN,CONT_HOME trusted
+    class PROVIDERS,PLATFORMS,SANDBOX,WASM untrusted
+```
+
+Host shell commands (`exec`, `process`) run with the operating-system permissions of the gateway user. Docker `sandbox_exec` and WASI adapters are the two isolated paths: the sandbox has no network and a read-only root, and a WASI module runs only when its exact digest has a signed, unexpired approval.
 
 ## Documentation map
 
@@ -109,6 +195,7 @@ For deep subsystem mechanics — channel actor stop/send ordering, WASI trust ve
 | [docs/ui-design-system.md](docs/ui-design-system.md) | Obsidian & Indigo Web/TUI visual tokens and the rules for wiring live adapter status into the UI |
 | [docs/adapters/README.md](docs/adapters/README.md) | Adapter architecture, implemented trust/package/WASI boundary, status catalog, phase contracts, security model and Mermaid diagrams |
 | [docs/operations.md](docs/operations.md) | Docker Compose, read-only container hardening, data files and lock semantics, complete environment-variable table, logging/tracing and `container-smoke.sh` |
+| [STATUS.md](STATUS.md) | Current hosted CI results, root causes fixed in the latest sessions and the remaining open items |
 | [verification/](verification/) | Committed JSON verification evidence and branding asset provenance |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | **Historical** dated log (2026-10-16 to 2026-10-18) from an earlier checkout at `C:\Users\waseem\Desktop\waseemos-rust`; preserved verbatim with a historical notice at the top |
 | [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) | **Historical** April 2026 report; its completion and production-readiness claims were not substantiated |
@@ -122,7 +209,7 @@ First-launch profile when the selected config file **does not exist** (`crates/w
 - Then applies environment overrides (`io::apply_env_overrides`) **in memory** for that process and creates the workspace directory (`agents.defaults.workspace`, default `~/waseem`).
 - If the config file already exists, it is loaded unchanged and only environment overrides are applied in memory.
 
-Note the difference from `waseemos onboard`: the wizard uses defaults `ollama/qwen3:0.6b` and workspace `~/waseem` (`onboarding.rs`). Until `onboard` validation bugs are fixed (`W-P0-04` below), prefer configuring through terminal Settings (Overview → Gateway settings) or editing a validated JSON5 config file.
+Note the difference from `waseemos onboard`: the wizard uses defaults `ollama/qwen3:0.6b` and workspace `~/waseem` (`onboarding.rs`). You can also configure through terminal Settings (Overview → Gateway settings) or by editing a validated JSON5 config file.
 
 1. Use **← / →** to choose **AI**, then **Enter**. Use **↑ / ↓** to select a provider and **Enter** or **Edit** to configure it. **F4** is also available. **F3** opens the live Adapters view.
 2. Click **Start**, or press **Esc** to reach the page bar, **↑** to reach service buttons and **Enter** on **Start**. **F8** is the shortcut.
@@ -144,7 +231,6 @@ Docker deployment, optional local Ollama, private token-file setup, persistent d
 
 - `waseemos doctor` prints the JSONL log directory, probes real Docker daemon availability via `Sandbox::is_available()` (5s limit), reports config path presence, runs `validate_config`, checks `assert_gateway_auth_configured` plus non-loopback token/password requirement, and probes binding the **configured** `gateway.bind` address (`loopback`/`localhost` → `127.0.0.1`, else the IP literal) on `<port>` (`W-P1-18`). It exits **0** only when all checks pass and **non-zero** on invalid config, missing non-loopback auth, or occupied configured bind/port.
 
-`doctor` runs the configured bind and port probe (`loopback`/`localhost` → `127.0.0.1`, IP literal → that IP), checks auth requirements and exits non-zero on invalid config, missing non-loopback auth, or an occupied port (prints `Available`/`In Use` on stdout and an actionable error on stderr).
 - Except for the hidden `healthcheck` subcommand (which runs before logging initialization), CLI and TUI write daily JSONL diagnostics to `WASEEMOS_LOG_DIR` or `<WASEEMOS_HOME>/logs` with seven-file retention (`main.rs:182–209`).
 - Every HTTP response carries a server-generated `x-request-id` (`trace_request` overwrites client-supplied values). Set `WASEEMOS_LOG_FORMAT=json` (exact string `"json"`) for JSON on stderr, `--no-color` for `Compact` stderr format, and `RUST_LOG` for module filters. In terminal mode console logging is disabled so tracing never corrupts the TUI; JSONL file logs still run.
 
@@ -569,7 +655,7 @@ All 7 adapters have real network/OS implementations (none simulate success in cu
 
 Use pinned Rust `1.99.1` with `rustfmt`, `clippy`, and the `wasm32-wasip1` target (`rust-toolchain.toml`; `Dockerfile` builds with the matching digest-pinned `rust:1.99.1-bookworm` image). `Cargo.toml` includes a minimal vendored patch at `vendor/proc-macro-error2` to resolve the Rust 1.99 future-incompatibility error in `teloxide → aquamarine → proc-macro-error2`. On Windows, install MSVC C++ build tools and the Windows SDK; `waseemos-cli/build.rs` embeds the application icon and manifest resource via `embed-resource` on Windows.
 
-`.cargo/config.toml` sets `[build] jobs = 1` for this PC. **Run Cargo commands sequentially**, never overlapping on one target directory (overlapping builds historically caused OS error 112 disk space failures and lock contention). Faster machines may override `--jobs`.
+`.cargo/config.toml` defaults Cargo to one build job (`[build] jobs = 1`) to keep memory and disk use low on constrained machines; pass `--jobs N` or set `CARGO_BUILD_JOBS` to build faster. Run Cargo commands sequentially and never overlap two builds on one target directory.
 
 ```powershell
 cargo fmt --all -- --check
@@ -586,7 +672,7 @@ cargo build --release -p waseemos-cli --locked
 
 The repository pins Rust `1.99.1` and the `wasm32-wasip1` target in `rust-toolchain.toml` and patches `proc-macro-error2` via `vendor/proc-macro-error2` so the build runs cleanly under Rust 1.99 without future-incompatibility warnings. Scoped adapter evidence is recorded in [verification/verification-p2-channel-actor-2026-12-28.json](verification/verification-p2-channel-actor-2026-12-28.json), [verification/verification-p3-slot-catalog-2026-12-28.json](verification/verification-p3-slot-catalog-2026-12-28.json), [verification/verification-p4-trust-primitives-2026-12-28.json](verification/verification-p4-trust-primitives-2026-12-28.json), and [verification/verification-p5-wasi-host-2026-12-29.json](verification/verification-p5-wasi-host-2026-12-29.json).
 
-Docker/container scans, cross-platform CI runs, live provider calls, and live channel delivery remain separate environment-gated checks. Historical verification records in [verification/](verification/) apply only to their recorded dates and source snapshots.
+Hosted CI (`.github/workflows`) runs these gates on every push together with the container build and smoke test, a reproducible-release hash comparison and Trivy/Gitleaks scans; see [STATUS.md](STATUS.md) for the latest results. Live provider calls and live channel delivery need real accounts and are not exercised by CI. Verification records in [verification/](verification/) apply only to their recorded dates and source snapshots.
 
 Recommended local gates:
 
@@ -599,7 +685,8 @@ python scripts/verify-docs.py
 python scripts/check-deps.py
 ```
 
-See [WORK.md](WORK.md) for the binding Definition of Done, evidence requirements and the three remaining repository backlog items. See [verification/](verification/) for scoped result records and their source hashes.
+See [WORK.md](WORK.md) for the binding Definition of Done, evidence requirements and the remaining open backlog items. See [verification/](verification/) for scoped result records and their source hashes.
+
 ## License
 
 The project is copyright Muhammad Waseem Akram (Waseem Jutt). Use and redistribution terms are in [LICENSE](LICENSE).

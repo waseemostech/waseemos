@@ -350,7 +350,7 @@ Be explicit with the owner and users — **none** of the following was establish
 - **macOS-specific features:** iMessage and macOS permissions were not run (audit host is Windows).
 - **Real browser / desktop opt-in tests and CDP probes:** The 4 `#[ignore]` tests were not run, and `ui_probe` / `agent_settings_probe` were not run (`reference.webp` missing and no live CDP browser session driven).
 - **Docker image build, container smoke, Compose Ollama overlay, Trivy image scan, Gitleaks scan and RustSec `cargo audit`:** Not run locally in this pass (Docker CLI absent, exit 127; scanners not executed). Historical pass results exist in `verification/verification-docker-tracing.json`.
-- **Reproducible binary builds:** Build metadata now defaults deterministically to `SOURCE_DATE_EPOCH=0`; a second independent clean release build/hash comparison remains pending (`W-P2-02`).
+- **Reproducible binary builds:** Build metadata defaults deterministically to `SOURCE_DATE_EPOCH=0`, and the hosted independent-target release comparison produces identical SHA-256 hashes (`W-P2-02`, closed 2026-12-30).
 - **Tamper resistance of `config.get` redaction against non-standard secret keys:** Verified that `redact` masks its exact hardcoded key list (`ws_handler.rs:518–554`) and that canary `api_key` is redacted; keys with other names (e.g. custom header names inside `custom_headers`) are not covered (`W-P1-10`).
 
 ### 2.5 Structural hazards harming maintainability today
@@ -389,7 +389,7 @@ The owner specifically asked whether anything is harming the project's structure
 7. **Verification tooling that cannot catch broken product surfaces:**
    - `ui_probe.rs` depends on an uncommitted `reference.webp` file and never clicks Codex or cron buttons.
    - Historical verification JSONs reference untracked `target/*.log` paths and external Desktop binaries, so evidence breaks on clone/snapshot.
-   - Historical finding resolved: Rust and Docker builder both pin 1.99.1 and base images use registry digests (`W-P2-01`). Reproducibility comparison remains open (`W-P2-02`).
+   - Historical finding resolved: Rust and Docker builder both pin 1.99.1 and base images use registry digests (`W-P2-01`), and the reproducibility comparison passes on hosted CI (`W-P2-02`).
 
 ---
 
@@ -453,15 +453,15 @@ The owner specifically asked whether anything is harming the project's structure
 | W-P1-25 | P1 | If Tailscale/SSH-tunnel infra retained (see `W-P1-04`): fix `disable_funnel` exit-code & `serve` cleanup and honor `exit_on_forward_failure` | CLOSED |
 | W-P1-26 | P1 | Real Codex inference adapter (official CLI `codex exec --json`), truthful catalog sign-in state, Web/TUI sign-in dead-end and toast-spam fixes | CLOSED |
 | W-P1-27 | P1 | Plugin skill packs (`plugins.*` RPC + Plugins page), qualified model `<datalist>` selects fed by real catalogs, remembered Web sign-in | CLOSED |
-| W-P2-01 | P2 | Pin container base digests and align/pin Rust toolchain versions between local, CI and Docker | OPEN |
-| W-P2-02 | P2 | Deterministic `SOURCE_DATE_EPOCH` build metadata / reproducible binary hashes and RustSec dependency hygiene | OPEN |
+| W-P2-01 | P2 | Pin container base digests and align/pin Rust toolchain versions between local, CI and Docker | CLOSED |
+| W-P2-02 | P2 | Deterministic `SOURCE_DATE_EPOCH` build metadata / reproducible binary hashes and RustSec dependency hygiene | CLOSED |
 | W-P2-03 | P2 | Remove stale TS repo metadata and add Tantivy `.gitattributes` binary protection (phone number intentionally kept per owner decision) | CLOSED |
 | W-P2-04 | P2 | Correct remaining stale runtime error strings and doc comments (`factory.rs` `api_key_header` text, etc.) with test updates | CLOSED |
 | W-P2-05 | P2 | Complete lock-order and executor-blocking audit (`CronStore` sync SQL in `async fn`, deadlock/latency stress tests) | CLOSED |
 | W-P2-06 | P2 | Execute full live external acceptance matrix (native browser/desktop, live providers incl. tool calling, live channels, Docker/CI, CDP, PTY) | OPEN |
 | W-P2-07 | P2 | Add automated docs/code consistency & relative-link integrity gate in CI and workspace tests | CLOSED |
 
-Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01, W-P0-02, W-P0-03, W-P0-04, W-P0-05, W-P0-06, W-P0-07, W-P0-08, W-P0-09, W-P0-10, W-P1-01, W-P1-02, W-P1-03, W-P1-04, W-P1-05, W-P1-06, W-P1-07, W-P1-08, W-P1-09, W-P1-10, W-P1-11, W-P1-12, W-P1-13, W-P1-14, W-P1-15, W-P1-16, W-P1-17, W-P1-18, W-P1-19, W-P1-20, W-P1-21, W-P1-22, W-P1-23, W-P1-24, W-P1-25, W-P1-26, W-P1-27, W-P2-03, W-P2-04, W-P2-05, W-P2-07). Verification: `verification/verification-p0-batch1.json`, `verification/verification-p0-batch2.json`, `verification/verification-p1-batch1.json`, `verification/verification-p1-batch2.json`, `verification/verification-p1-batch3.json`, `verification/verification-p1-batch4.json`, `verification/verification-p1-batch5.json`, `verification/verification-p1-batch6.json`, `verification/verification-p1-batch7.json`, `verification/verification-codex-integration.json`, `verification/verification-p1-09-cron.json`, `verification/verification-plugins-ui.json`, `verification/verification-waseemos-rename.json`, `verification/verification-p1-10-webhooks.json`, `verification/verification-p1-11-signal.json`, `verification/verification-ui-controls-2026-12-27.json`, `verification/verification-ui-acceptance-2026-12-27.json`, `verification/verification-gateway-stress-2026-12-27.json`, `verification/verification-docs-sync-2026-12-27.json`.
+Total `OPEN` items: **1** (P0: 0, P1: 0, P2: 1). Total `CLOSED`: **43** (W-P2-01, W-P2-02, W-P0-01, W-P0-02, W-P0-03, W-P0-04, W-P0-05, W-P0-06, W-P0-07, W-P0-08, W-P0-09, W-P0-10, W-P1-01, W-P1-02, W-P1-03, W-P1-04, W-P1-05, W-P1-06, W-P1-07, W-P1-08, W-P1-09, W-P1-10, W-P1-11, W-P1-12, W-P1-13, W-P1-14, W-P1-15, W-P1-16, W-P1-17, W-P1-18, W-P1-19, W-P1-20, W-P1-21, W-P1-22, W-P1-23, W-P1-24, W-P1-25, W-P1-26, W-P1-27, W-P2-03, W-P2-04, W-P2-05, W-P2-07). Verification: `verification/verification-p0-batch1.json`, `verification/verification-p0-batch2.json`, `verification/verification-p1-batch1.json`, `verification/verification-p1-batch2.json`, `verification/verification-p1-batch3.json`, `verification/verification-p1-batch4.json`, `verification/verification-p1-batch5.json`, `verification/verification-p1-batch6.json`, `verification/verification-p1-batch7.json`, `verification/verification-codex-integration.json`, `verification/verification-p1-09-cron.json`, `verification/verification-plugins-ui.json`, `verification/verification-waseemos-rename.json`, `verification/verification-p1-10-webhooks.json`, `verification/verification-p1-11-signal.json`, `verification/verification-ui-controls-2026-12-27.json`, `verification/verification-ui-acceptance-2026-12-27.json`, `verification/verification-gateway-stress-2026-12-27.json`, `verification/verification-docs-sync-2026-12-27.json`.
 
 ---
 
@@ -1403,7 +1403,7 @@ Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01
   - `doctor` binary test via `Command::new(env!("CARGO_BIN_EXE_waseemos"))` on temp workspace with valid skills → exit 0 and reports skill count; with duplicate/oversized `SKILL.md` → exit non-zero and stderr/stdout names offending file path.
   - Full sequential offline gates exit 0 and self-contained JSON; update `README.md` and `ARCHITECTURE.md` context/skills section with exact byte limits and error behavior.
 
-#### W-P1-21 ? Browser page lifecycle cleanup, lock narrowing and self-contained button-complete CDP probes
+#### W-P1-21 — Browser page lifecycle cleanup, lock narrowing and self-contained button-complete CDP probes
 
 - **Status:** CLOSED (2026-12-27) ? the real Chromium acceptance test starts its own isolated gateway and local OpenAI-compatible SSE fixture, then verifies settings persistence across reload, provider-test inference, persisted chat, session reset and session delete. Browser page lifecycle, page locks and bounded shutdown remain covered by the existing browser lifecycle tests.
 - **Current implementation:** `BrowserTool` reserves quota slots before navigation, drops the global map lock before CDP awaits, serializes operations per page, and removes pages on reset/delete via `ToolRegistry::close_session_resources`. `GatewayServer` calls `close_all_resources` during shutdown. Close failures and timeouts are logged. The probe creates and removes its own PNG fixture and fails if fixture cleanup fails.
@@ -1564,7 +1564,7 @@ Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01
 
 ### P2 — Reproducibility, supply chain, repo hygiene, docs-sync gate, live matrix
 
-#### W-P2-01 ? Pin container base digests and align Rust toolchains
+#### W-P2-01 — Pin container base digests and align Rust toolchains
 
 - **Status:** CLOSED (2026-12-30) ? Rust 1.99.1 matches the pinned Rust builder; Rust builder, Distroless runtime and Compose Ollama images use registry-verified immutable digests. The static-musl `readelf` failure was root-caused to Debian bookworm's `musl-gcc.specs` lacking `static-pie` support and fixed with `-C relocation-model=static` plus a stronger `readelf` gate; the Docker build additionally needed `vendor/` in `.dockerignore` and `COPY vendor vendor` for the `proc-macro-error2` patch. Hosted `Container and security` run `52610713770` (`1a03daa`) passed the full image build, `scripts/container-smoke.sh` (health, assets, request IDs, auth rejection/acceptance, graceful shutdown) and Trivy HIGH/CRITICAL scan (0 vulnerabilities).
 - **Evidence:** [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`compose.ollama.yaml`](compose.ollama.yaml), [`rust-toolchain.toml`](rust-toolchain.toml), [`verification/verification-ci-fixes-2026-12-29.json`](verification/verification-ci-fixes-2026-12-29.json) (image digest `sha256:37fa9a854d7d3d343cd358f0325cb0da91b364159fcadcb9041811c1731da7d0`, smoke and Trivy results) and registry digests in [`verification/verification-release.json`](verification/verification-release.json). `scripts/verify-docs.py` rejects unpinned external Compose images.
@@ -1620,7 +1620,7 @@ Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01
   - Existing `factory.rs` tests for `api_key_header` pass; doc comment sweep script verifying `schema.rs` doc comments on defaults contain no contradicting numeric default (e.g. grep `32` near `max_rounds` doc returns 0).
   - Full sequential `cargo test`/`clippy`/`build`/`fmt` exit 0; docs-sync test (`W-P2-07`) passing.
 
-#### W-P2-05 ? Complete lock-order, blocking-executor I/O and concurrency stress audit
+#### W-P2-05 — Complete lock-order, blocking-executor I/O and concurrency stress audit
 
 - **Status:** CLOSED (2026-12-27) ? reviewed session-map/per-session locking, cron mutation/jobs locking, pairing approval serialization, runtime settings persistence, Tantivy operations and browser page-map/per-page locking. Sync SQLite, Tantivy and filesystem operations are dispatched through `spawn_blocking`; no reverse nested acquisition path was found in the reviewed production call paths. A measured real-WebSocket stress regression with eight independent clients, 400 control reads and 240 cron CRUD calls completed in 9.01 s and is bounded by a 45 s test timeout.
 - **Evidence:** [`verification/verification-gateway-stress-2026-12-27.json`](verification/verification-gateway-stress-2026-12-27.json), `crates/waseemos-gateway/tests/concurrency.rs`, existing concurrent 64-row cron and 48-grant pairing regressions, and source paths `cron_scheduler.rs`, `memory/src/lib.rs`, `runtime.rs`, `pairing.rs`, `settings.rs`, and `tools/browser.rs`.
@@ -1684,7 +1684,7 @@ Total `OPEN` items: **3** (P0: 0, P1: 0, P2: 3). Total `CLOSED`: **41** (W-P0-01
 
 **Closing requirements for `W-P2-06`:** Live matrix is large and can be executed incrementally — `W-P2-06` may only move to `CLOSED` (or be split into explicit sub-items by owner with each sub-item tracking its own platform gates) when every row claimed certified has its recorded evidence JSON. Until then individual sub-gates that passed are listed in `WORK.md` as `Sub-gate status` entries with their evidence files (sub-gate passes never mark unexecuted rows passed). All committed evidence JSONs must inline real outputs and follow [1.7](#17-verification-evidence-and-self-contained-artifact-standard) (no `target/` path dependencies).
 
-#### W-P2-07 ? Automated docs/code consistency and relative-link integrity gate
+#### W-P2-07 — Automated docs/code consistency and relative-link integrity gate
 
 - **Status:** CLOSED (2026-12-27) ? the repo checker now verifies relative links, live WebSocket methods, backlog IDs/counts, toolchain and container image pins, documented agent defaults, verification records, web asset counts, all ChannelKind wire names and the adapter set. A Rust integration test compares the documented tool table to the actual platform-specific ToolRegistry. CI runs both docs checks and Rust workspace tests across Windows, Linux and macOS.
 - **Evidence:** [`verification/verification-docs-sync-2026-12-27.json`](verification/verification-docs-sync-2026-12-27.json), [`scripts/verify-docs.py`](scripts/verify-docs.py), `scripts/tests/test_verify_docs.py`, `crates/waseemos-agent/tests/docs_sync.rs`, and `.github/workflows/ci.yml`.
