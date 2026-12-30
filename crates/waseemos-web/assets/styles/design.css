@@ -43,6 +43,13 @@
 }
 .session-history {
   margin-top: 23px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sidebar-bottom {
+  margin-top: auto;
+  flex-shrink: 0;
 }
 .session-header {
   color: var(--muted);

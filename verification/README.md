@@ -14,6 +14,7 @@ This directory holds the repository's JSON evidence. Historical records remain e
 - [Restricted WASI host, CLI execution and authenticated Gateway invocation](verification-p5-wasi-host-2026-12-29.json)
 - [Hardening audit and real Microsoft Edge CDP integration verification](verification-hardening-edge-2026-12-29.json)
 - [Post-audit refactor and shutdown run-admission verification](verification-refactor-audit-2026-12-30.json)
+- [Web UI connectivity, settings validation and CI error-bot verification](verification-ui-connectivity-2026-12-31.json)
 - [Documentation and source consistency verification](verification-docs-sync-2026-12-27.json)
 
 ## Workspace and release

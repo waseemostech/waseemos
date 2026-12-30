@@ -1,0 +1,46 @@
+{
+  "id": "W-P2-09",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "Web UI connectivity, settings validation, tab navigation and layout hardening",
+  "root_causes_fixed": [
+    "Transient WebSocket drops left the browser disconnected until manual Connect; no automatic retry.",
+    "Gateway.connect() left a half-open socket when the connect handshake was rejected.",
+    "Gateway.disconnect() dispatched duplicate disconnected events even when no socket existed.",
+    "Status polling ran on hidden tabs, and manual URL hash/tab changes did not switch views.",
+    "Agent settings submitted NaN/null for invalid numeric inputs and did not refresh the client idle deadline after saving response_timeout_secs.",
+    "Canvas preview link rendered as an empty grid cell when hidden; sidebar runtime status did not stay pinned to the bottom.",
+    "New independent GitHub error-check bot added with real Actions log diagnosis, deduped error signatures, credential scrubbing and idempotent PR/issue comments."
+  ],
+  "files_changed": [
+    "crates/waseemos-web/assets/app.js",
+    "crates/waseemos-web/assets/core/rpc.js",
+    "crates/waseemos-web/assets/core/state.js",
+    "crates/waseemos-web/assets/features/agent.js",
+    "crates/waseemos-web/assets/features/overview.js",
+    "crates/waseemos-web/assets/index.html",
+    "crates/waseemos-web/assets/styles/design.css",
+    "scripts/github_error_bot.py",
+    "scripts/tests/test_github_error_bot.py",
+    "scripts/tests/ui_connectivity_test.mjs",
+    ".github/workflows/error-bot.yml",
+    ".github/workflows/ci.yml",
+    "docs/error-bot.md",
+    "README.md"
+  ],
+  "verification": {
+    "cargo_fmt_all_check": "exit 0",
+    "cargo_clippy_workspace_all_targets_all_features_D_warnings": "exit 0, 0 warnings",
+    "cargo_test_workspace_all_targets_locked": "exit 0, 64 suites, 411 passed / 0 failed / 7 ignored, 0 warnings",
+    "python_verify_docs": "exit 0, 32 documents, 112 relative links, 49 live WS methods, 15 pinned workflow actions, 36 evidence JSONs",
+    "python_check_deps": "exit 0, 18 crates, 0 unused dependency findings",
+    "python_unittest_discover": "18 tests, OK",
+    "node_test_web_ui_and_control_wiring_and_connectivity": "9 tests, 0 failed",
+    "git_diff_check": "exit 0",
+    "live_bot_dry_run": "python scripts/github_error_bot.py --mode health --repo waseemostech/waseemos --dry-run -> no_recent_failures",
+    "visual_check": "Rendered local web UI in browser at desktop/mobile widths; verified Settings and Overview tabs, sidebar drawer, document title updates and no horizontal overflow."
+  },
+  "still_open": [
+    "W-P2-06 live external provider/channel/Docker/Ollama matrix (requires real credentials and services)"
+  ]
+}

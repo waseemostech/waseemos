@@ -1,6 +1,6 @@
 import { initShell } from "./core/shell.js";
 import { $, toast } from "./core/dom.js";
-import { Gateway } from "./core/rpc.js";
+import { Gateway, reconnectDelay } from "./core/rpc.js";
 import { state, navigate, busy, log } from "./core/state.js";
 import {
   initChat,
@@ -24,6 +24,36 @@ initShell();
 const gateway = new Gateway();
 let generation = 0,
   polling = false;
+let reconnectAttempts = 0,
+  reconnectTimer = null,
+  manualDisconnect = false,
+  authRequired = false;
+const MAX_RECONNECT_ATTEMPTS = 8;
+function cancelReconnect() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+function scheduleReconnect() {
+  if (
+    manualDisconnect ||
+    authRequired ||
+    state.loading ||
+    reconnectTimer
+  )
+    return;
+  if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    toast("Gateway unreachable. Click Connect to retry.", true);
+    return;
+  }
+  const delay = reconnectDelay(reconnectAttempts);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect(gateway.credentials, false);
+  }, delay);
+  status();
+}
 initChat(gateway);
 initProviders(gateway);
 initPlugins(gateway);
@@ -40,13 +70,15 @@ $("settings-address").textContent = location.origin;
 function status() {
   const ready = gateway.ready && !state.loading;
   document.body.dataset.connected = String(ready);
-  $("status").textContent = state.loading
-    ? "Connecting…"
-    : state.busy
-      ? "Running…"
-      : ready
-        ? "Connected"
-        : "Disconnected";
+  $("status").textContent = reconnectTimer
+    ? "Reconnecting…"
+    : state.loading
+      ? "Connecting…"
+      : state.busy
+        ? "Running…"
+        : ready
+          ? "Connected"
+          : "Disconnected";
   $("connect").textContent = ready ? "Reconnect" : "Connect";
   $("connect").hidden = ready;
   connection(ready);
@@ -54,6 +86,7 @@ function status() {
 }
 async function connect(credentials = gateway.credentials, showError = true) {
   const current = ++generation;
+  cancelReconnect();
   state.loading = true;
   busy(false);
   status();
@@ -69,18 +102,32 @@ async function connect(credentials = gateway.credentials, showError = true) {
     if (state.view === "plugins") await loadPlugins();
     if (state.view === "adapters") await loadAdapters();
     if (current !== generation) return;
+    reconnectAttempts = 0;
+    authRequired = false;
     $("auth-dialog").close();
     log("Authenticated connection to gateway established");
   } catch (error) {
     if (current !== generation) return;
     gateway.disconnect();
-    if (showError) toast(error.message, true);
-    log("Gateway connection unavailable");
     const text = error.message.toLowerCase();
-    if (text.includes("credential") || text.includes("unauthorized")) {
+    const credentialError = [
+      "credential",
+      "unauthorized",
+      "token_mismatch",
+      "password_mismatch",
+      "token_missing",
+      "password_missing",
+    ].some((marker) => text.includes(marker));
+    if (credentialError) {
+      authRequired = true;
+      cancelReconnect();
       forgetCredentials();
       $("auth-dialog").showModal();
     }
+    if (showError) toast(error.message, true);
+    log("Gateway connection unavailable");
+    reconnectAttempts++;
+    if (!credentialError && !manualDisconnect) scheduleReconnect();
   } finally {
     if (current === generation) {
       state.loading = false;
@@ -107,17 +154,26 @@ function forgetCredentials() {
   localStorage.removeItem(CREDENTIAL_KEY);
 }
 $("sign-out").onclick = () => {
+  manualDisconnect = true;
+  authRequired = true;
+  reconnectAttempts = 0;
+  cancelReconnect();
   forgetCredentials();
   $("token").value = "";
   $("password").value = "";
   $("remember").checked = false;
   gateway.disconnect();
   clearSessionState();
+  status();
   log("Signed out; remembered credentials cleared");
   $("auth-dialog").showModal();
 };
 $("connection").onsubmit = async (event) => {
   event.preventDefault();
+  manualDisconnect = false;
+  authRequired = false;
+  reconnectAttempts = 0;
+  cancelReconnect();
   const credentials = {
     token: $("token").value || null,
     password: $("password").value || null,
@@ -132,15 +188,29 @@ gateway.addEventListener("disconnected", () => {
   busy(false);
   state.status = null;
   status();
+  if (!manualDisconnect && !authRequired && !state.loading) {
+    reconnectAttempts = 0;
+    scheduleReconnect();
+  }
 });
 gateway.addEventListener("fault", (event) => toast(event.detail, true));
-window.addEventListener("reconnect-requested", () => connect());
+window.addEventListener("reconnect-requested", () => {
+  manualDisconnect = false;
+  authRequired = false;
+  reconnectAttempts = 0;
+  cancelReconnect();
+  connect();
+});
 window.addEventListener("busy-changed", status);
 window.addEventListener("activity-updated", renderActivity);
 $("clear-activity").onclick = () => {
   state.activity = [];
   renderActivity();
 };
+window.addEventListener("hashchange", () => {
+  const target = location.hash.slice(1);
+  if (target && target !== state.view) navigate(target);
+});
 window.addEventListener("view-changed", async (event) => {
   if (!gateway.ready || state.loading) return;
   try {
@@ -171,8 +241,8 @@ document.addEventListener("keydown", (event) => {
     );
   }
 });
-setInterval(async () => {
-  if (!gateway.ready || state.loading || polling) return;
+async function pollStatus() {
+  if (document.hidden || !gateway.ready || state.loading || polling) return;
   polling = true;
   try {
     await refreshStatus(gateway);
@@ -181,7 +251,11 @@ setInterval(async () => {
   } finally {
     polling = false;
   }
-}, 5000);
+}
+setInterval(pollStatus, 5000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollStatus();
+});
 let credentials = {};
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.has("auth")) {

@@ -1,4 +1,12 @@
 import { identifier } from "./dom.js";
+
+/** Bounded exponential backoff with jitter for transient gateway drops. */
+export function reconnectDelay(attempt, random = Math.random) {
+  const index = Math.max(0, Math.floor(Number(attempt) || 0));
+  const base = Math.min(15000, 800 * 2 ** index);
+  return base + Math.floor(Math.min(1, Math.max(0, random())) * 400);
+}
+
 export class Gateway extends EventTarget {
   constructor() {
     super();
@@ -29,13 +37,14 @@ export class Gateway extends EventTarget {
   }
   disconnect() {
     const previous = this.socket;
+    const wasConnected = this.ready || previous !== null;
     this.socket = null;
     this.ready = false;
     if (previous) {
       this.reject(previous, "Gateway connection closed");
       previous.close();
     }
-    this.dispatchEvent(new Event("disconnected"));
+    if (wasConnected) this.dispatchEvent(new Event("disconnected"));
   }
   async connect(credentials = {}) {
     this.disconnect();
@@ -79,11 +88,17 @@ export class Gateway extends EventTarget {
           new CustomEvent("fault", { detail: "Gateway connection failed" }),
         );
     };
-    await this.request("connect", credentials);
-    if (this.socket !== socket) throw Error("Connection replaced");
-    this.ready = true;
-    await this.loadAgentTimeout();
-    if (this.socket !== socket) throw Error("Connection replaced");
+    try {
+      await this.request("connect", credentials);
+      if (this.socket !== socket) throw Error("Connection replaced");
+      this.ready = true;
+      await this.loadAgentTimeout();
+      if (this.socket !== socket) throw Error("Connection replaced");
+    } catch (error) {
+      // A rejected connect handshake must not leave a half-open socket behind.
+      if (this.socket === socket) this.disconnect();
+      throw error;
+    }
   }
   receive(socket, event) {
     if (socket !== this.socket) return;

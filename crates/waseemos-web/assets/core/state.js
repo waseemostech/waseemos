@@ -26,7 +26,7 @@ export function navigate(view) {
     page.classList.toggle("active", page.dataset.page === view);
   for (const item of document.querySelectorAll("#navigation [data-view]"))
     item.classList.toggle("active", item.dataset.view === view);
-  document.getElementById("page-label").textContent = {
+  const label = {
     chat: "WaseemOS",
     overview: "Overview",
     providers: "AI providers",
@@ -37,6 +37,8 @@ export function navigate(view) {
     activity: "Activity",
     settings: "Settings",
   }[view];
+  document.getElementById("page-label").textContent = label;
+  document.title = view === "chat" ? "WaseemOS — Your AI workspace" : `${label} · WaseemOS`;
   for (const button of document.querySelectorAll("#navigation [data-view]")) {
     if (button.dataset.view === view)
       button.setAttribute("aria-current", "page");

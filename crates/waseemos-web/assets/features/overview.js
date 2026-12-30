@@ -27,6 +27,12 @@ export function connection(online) {
     $("side-uptime").textContent = "Connect to your local runtime";
     const canvasRow = $("canvas-row");
     if (canvasRow) canvasRow.hidden = true;
+    const canvasLink = $("canvas-link");
+    if (canvasLink) {
+      canvasLink.hidden = true;
+      canvasLink.removeAttribute("href");
+      canvasLink.textContent = "";
+    }
     const channelsEl = $("overview-channels");
     if (channelsEl) channelsEl.replaceChildren();
   }
@@ -52,10 +58,12 @@ export async function refreshStatus(gateway) {
   if (canvasRow && canvasLink) {
     if (status.canvas_url) {
       canvasRow.hidden = false;
+      canvasLink.hidden = false;
       canvasLink.href = status.canvas_url;
       canvasLink.textContent = status.canvas_url;
     } else {
       canvasRow.hidden = true;
+      canvasLink.hidden = true;
       canvasLink.removeAttribute("href");
       canvasLink.textContent = "";
     }
