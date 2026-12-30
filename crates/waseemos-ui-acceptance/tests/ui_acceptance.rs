@@ -32,7 +32,7 @@ async fn wait_for(
     condition: &str,
     timeout: Duration,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    tokio::time::timeout(timeout, async {
+    let result = tokio::time::timeout(timeout, async {
         loop {
             if page.evaluate(condition).await?.into_value::<bool>()? {
                 return Ok::<(), Box<dyn std::error::Error>>(());
@@ -40,7 +40,19 @@ async fn wait_for(
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
-    .await??;
+    .await;
+    if result.is_err() {
+        let diagnostic = page
+            .evaluate(
+                "JSON.stringify({status:document.getElementById('status')?.textContent, view:document.body.dataset.view, connected:document.body.dataset.connected, session:document.getElementById('session')?.value, sendDisabled:document.getElementById('send')?.disabled, resetDisabled:document.getElementById('reset-session')?.disabled, viewport:[innerWidth,innerHeight], resetHit:(()=>{const r=document.getElementById('reset-session').getBoundingClientRect(); const el=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return JSON.stringify({rect:[r.x,r.y,r.width,r.height],hit:(el?.id?('#'+el.id):(el?.tagName+'.'+el?.className)), html:el?.outerHTML?.slice(0,120)})})(), confirm:window.confirm.toString().slice(0,60), input:document.getElementById('input')?.value, messages:document.getElementById('messages')?.textContent?.slice(0,500), toasts:document.getElementById('toasts')?.textContent, activity:document.getElementById('activity-list')?.textContent?.slice(0,300)})",
+            )
+            .await
+            .ok()
+            .and_then(|value| value.into_value::<String>().ok())
+            .unwrap_or_else(|| "unavailable".into());
+        return Err(format!("wait_for timed out on `{condition}`: {diagnostic}").into());
+    }
+    result.unwrap()?;
     Ok(())
 }
 

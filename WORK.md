@@ -1686,6 +1686,17 @@ Total `OPEN` items: **1** (P0: 0, P1: 0, P2: 1). Total `CLOSED`: **45** (W-P2-01
 
 **Closing requirements for `W-P2-06`:** Live matrix is large and can be executed incrementally — `W-P2-06` may only move to `CLOSED` (or be split into explicit sub-items by owner with each sub-item tracking its own platform gates) when every row claimed certified has its recorded evidence JSON. Until then individual sub-gates that passed are listed in `WORK.md` as `Sub-gate status` entries with their evidence files (sub-gate passes never mark unexecuted rows passed). All committed evidence JSONs must inline real outputs and follow [1.7](#17-verification-evidence-and-self-contained-artifact-standard) (no `target/` path dependencies).
 
+**Sub-gate status (2026-12-31, real local execution):** [`verification/verification-live-subgates-2026-12-31.json`](verification/verification-live-subgates-2026-12-31.json). `W-P2-06` remains `OPEN` because external credentials/services are unavailable on this host; no sub-gate is claimed passed without real execution.
+
+- **PASSED (local real resources):**
+  - `host_browser::actual_browser_input_click_evaluation_screenshot_and_session_isolation` against installed Microsoft Edge 159 — PASS.
+  - `waseemos-browser::live_browser_tests::actual_chromium_renders_page_and_exits` — PASS.
+  - `waseemos-agent::tools::desktop::native::tests::actual_owned_window_click_unicode_keys_and_capture` on the unlocked interactive Win32 console session — PASS.
+  - `waseemos-ui-acceptance::actual_web_ui_settings_provider_chat_reset_and_delete_are_connected` (real embedded UI + real local gateway + local SSE fixture) — PASS.
+  - `cargo audit` — PASS (0 vulnerabilities, 2 allowed unmaintained warnings).
+- **REAL FIXES MADE BY RUNNING THESE GATES:** Edge 159 GUI-subsystem CDP launcher in `crates/waseemos-browser/src/lib.rs` (explicit loopback port + `/json/version` instead of stderr parsing), `.session-history`/`.sidebar-bottom` CSS clipping regression at 800×600, and bounded DOM diagnostics in `wait_for` on failure.
+- **BLOCKED (external prerequisites absent):** live Ollama tool-call test; live hosted providers (text/tool/vision/thinking); live messaging channels; Docker Compose/container-smoke/Trivy/Gitleaks; live whisper.cpp/OpenAI transcription; hosted macOS runner availability (GitHub Actions queue backlog).
+
 #### W-P2-07 — Automated docs/code consistency and relative-link integrity gate
 
 - **Status:** CLOSED (2026-12-27) ? the repo checker now verifies relative links, live WebSocket methods, backlog IDs/counts, toolchain and container image pins, documented agent defaults, verification records, web asset counts, all ChannelKind wire names and the adapter set. A Rust integration test compares the documented tool table to the actual platform-specific ToolRegistry. CI runs both docs checks and Rust workspace tests across Windows, Linux and macOS.

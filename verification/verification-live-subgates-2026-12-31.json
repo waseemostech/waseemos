@@ -1,0 +1,90 @@
+{
+  "id": "W-P2-06-subgates",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "Real local external-acceptance sub-gates executed on this host; no mocks or fixtures pretending to be live external services except the explicitly documented local provider fixture in the self-contained UI acceptance probe",
+  "environment": {
+    "os": "Windows (console session 1, Active/unlocked)",
+    "browser": "Microsoft Edge 159.0.4402.78 at C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "ffmpeg": "available",
+    "cargo_audit": "available",
+    "docker": "not installed",
+    "ollama": "not installed / port 11434 not listening",
+    "signal_cli": "not installed",
+    "provider_credentials": "none configured",
+    "hosted_actions_runners": "queue backlog; multiple runs queued for hours, macOS runner never assigned"
+  },
+  "real_fixes_found_by_running_gates": [
+    {
+      "issue": "Edge 159 on Windows is a GUI-subsystem binary that rejects --remote-debugging-port=0 and never prints 'DevTools listening on ws://' to stderr; chromiumoxide Browser::launch failed with 'Browser process exited with status ExitStatus(0) before websocket URL could be resolved'.",
+      "fix": "crates/waseemos-browser/src/lib.rs launches Chromium/Edge on an explicitly chosen free loopback CDP port, polls /json/version for webSocketDebuggerUrl, and connects via Browser::connect_with_config; owns child process cleanup on Drop/close.",
+      "evidence": "host_browser and waseemos-browser live tests now pass against real Edge"
+    },
+    {
+      "issue": "CSS sidebar-bottom pinning introduced in W-P2-09 clipped #reset-session under .sidebar-bottom at 800x600, breaking the real-browser sessions.reset acceptance.",
+      "fix": "design.css keeps .session-history min-height 130px without overflow clipping; .sidebar-bottom uses margin-top:auto in normal flow.",
+      "evidence": "crates/waseemos-ui-acceptance/tests/ui_acceptance.rs passes end-to-end with real Edge"
+    },
+    {
+      "issue": "ui_acceptance wait_for produced opaque Elapsed(()) errors on failure.",
+      "fix": "wait_for now reports a bounded DOM diagnostic snapshot (status, view, session, button states, messages, toasts, activity) on timeout."
+    }
+  ],
+  "passed_subgates": [
+    {
+      "gate": "Gate 1 / Gate 5 — real browser tool against installed Edge and owned local page",
+      "command": "WASEEMOS_BROWSER_PATH=<Edge> cargo test -p waseemos-agent --test host_browser --locked -- --ignored --nocapture",
+      "test": "actual_browser_input_click_evaluation_screenshot_and_session_isolation",
+      "result": "PASS (typing including Unicode, Backspace, DOM click, rendered result, PNG capture, per-session page ownership, browser shutdown)"
+    },
+    {
+      "gate": "Gate 1 — real Chromium/Edge render and exit",
+      "command": "WASEEMOS_BROWSER_PATH=<Edge> cargo test -p waseemos-browser --locked -- --ignored --nocapture",
+      "test": "live_browser_tests::actual_chromium_renders_page_and_exits",
+      "result": "PASS (owned local page, Unicode/emoji JS rendering, page.close, BrowserManager::close)"
+    },
+    {
+      "gate": "Gate 1 — unlocked interactive Win32 desktop with owned disposable window",
+      "command": "cargo test -p waseemos-agent --lib --locked actual_owned_window_click_unicode_keys_and_capture -- --ignored --nocapture",
+      "test": "tools::desktop::native::tests::actual_owned_window_click_unicode_keys_and_capture",
+      "result": "PASS (Win32 enumeration, control bounds, foreground activation, mouse click, Unicode keyboard input, native key-chord selection/replacement, PNG capture; restores previous foreground window and cursor)"
+    },
+    {
+      "gate": "Gate 5 — self-contained real browser UI acceptance against real local gateway and local SSE fixture",
+      "command": "WASEEMOS_BROWSER_PATH=<Edge> cargo test -p waseemos-ui-acceptance --features browser-acceptance --test ui_acceptance --locked -- --ignored --nocapture",
+      "test": "actual_web_ui_settings_provider_chat_reset_and_delete_are_connected",
+      "result": "PASS (agent settings persisted through full page reload; real provider-test button reached local SSE model; chat response persisted; sessions.reset cleared rendered and stored history; sessions.delete removed stored session)"
+    },
+    {
+      "gate": "Gate 4 — RustSec dependency audit",
+      "command": "cargo audit",
+      "result": "PASS (762 crate dependencies scanned, 0 vulnerabilities, 2 allowed unmaintained warnings: chrono 0.4.46, paste 1.0.15)"
+    },
+    {
+      "gate": "Earlier recorded real Edge CDP acceptance",
+      "evidence": "verification/verification-hardening-edge-2026-12-29.json"
+    }
+  ],
+  "blocked_subgates": [
+    {
+      "gate": "Gate 1 — live Ollama",
+      "reason": "Ollama is not installed and 127.0.0.1:11434 is not listening; test live_model_reads_real_file_through_gateway_and_persists_tool_result remains #[ignore]."
+    },
+    {
+      "gate": "Gate 2 — live hosted providers and tool calling / vision / thinking",
+      "reason": "No ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, AWS credentials or official Codex CLI sign-in configured."
+    },
+    {
+      "gate": "Gate 3 — live messaging channels (Telegram, Discord, Slack, WhatsApp, Signal, iMessage, BlueBubbles)",
+      "reason": "No channel bot tokens, sandbox phones, signal-cli, macOS/iMessage or BlueBubbles Server available."
+    },
+    {
+      "gate": "Gate 4 — Docker Compose, Ollama overlay, container-smoke.sh, Trivy, Gitleaks",
+      "reason": "Docker Engine and Trivy are not installed locally; hosted CI runs remain queued due to runner availability."
+    },
+    {
+      "gate": "Gate 5 — live hosted transcription and local whisper.cpp",
+      "reason": "No OPENAI_API_KEY and no real whisper.cpp binary, ggml model or speech WAV configured."
+    }
+  ]
+}

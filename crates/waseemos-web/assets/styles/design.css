@@ -44,8 +44,7 @@
 .session-history {
   margin-top: 23px;
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  min-height: 130px;
 }
 .sidebar-bottom {
   margin-top: auto;

@@ -1,6 +1,6 @@
 # STATUS — WaseemOS (2026-12-31)
 
-Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session evidence: [verification/verification-ui-connectivity-2026-12-31.json](verification/verification-ui-connectivity-2026-12-31.json), [verification/verification-refactor-audit-2026-12-30.json](verification/verification-refactor-audit-2026-12-30.json), [verification/verification-ci-fixes-2026-12-29.json](verification/verification-ci-fixes-2026-12-29.json).
+Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session evidence: [verification/verification-live-subgates-2026-12-31.json](verification/verification-live-subgates-2026-12-31.json), [verification/verification-ui-connectivity-2026-12-31.json](verification/verification-ui-connectivity-2026-12-31.json), [verification/verification-refactor-audit-2026-12-30.json](verification/verification-refactor-audit-2026-12-30.json), [verification/verification-ci-fixes-2026-12-29.json](verification/verification-ci-fixes-2026-12-29.json).
 
 ## Hosted CI state (`origin/main`)
 
@@ -19,14 +19,15 @@ Authoritative engineering rules and full backlog: [WORK.md](WORK.md). Session ev
 5. **Web UI connectivity (W-P2-09):** bounded exponential-backoff auto-reconnect with jitter (max 8 attempts, 15 s cap), idempotent `disconnect()`, handshake-failure socket cleanup, hidden-tab polling pause and immediate refresh on `visibilitychange`, `hashchange` tab sync and dynamic document title.
 6. **Web UI settings and layout (W-P2-09):** agent numeric validation + idle-deadline refresh after save, canvas link hidden state, pinned `.sidebar-bottom` with independently scrollable session history; 4 new Node connectivity/validation tests.
 7. **Independent GitHub CI error-check bot:** `scripts/github_error_bot.py`, `.github/workflows/error-bot.yml`, `docs/error-bot.md`, 8 Python unit tests with labelled `MOCK` HTTP fixtures; live API dry-run verified.
+8. **Real local external-acceptance gates (W-P2-06 sub-gates):** Edge 159 on Windows rejects `--remote-debugging-port=0` and never prints the DevTools ws URL to stderr; `crates/waseemos-browser/src/lib.rs` now launches on an explicit free loopback CDP port and connects through `/json/version`. Fixed a `.session-history`/`.sidebar-bottom` clipping regression at 800×600 found by the real UI acceptance probe and added bounded DOM diagnostics to `wait_for`.
 
 ## Verified locally (final tree, 2026-12-31)
 
 - `cargo fmt --all -- --check` ✅, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` ✅ (0 warnings), `cargo test --workspace --all-targets --locked` ✅ (**64 suites, 411 passed / 0 failed / 7 ignored**, 0 warnings).
 - `python scripts/verify-docs.py` ✅ (32 documents, 112 relative links, 49 live WS methods, 1 OPEN backlog item, 15 pinned actions, 36 evidence JSONs), `python scripts/check-deps.py` ✅ (18 crates, 0 unused deps), `python -m unittest discover -s scripts/tests` ✅ (18/18), `node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs scripts/tests/ui_connectivity_test.mjs` ✅ (9/9), `git diff --check` ✅.
 - Browser visual check of Settings/Overview tabs, sidebar drawer and responsive layout passed; no horizontal overflow. Earlier Edge CDP acceptance remains valid and is recorded in `verification/verification-hardening-edge-2026-12-29.json`.
+- Real local external-acceptance sub-gates passed: `host_browser`, `waseemos-browser` live Chromium, unlocked Win32 owned-window desktop, full self-contained `ui_acceptance` with real Edge, and `cargo audit` (0 vulnerabilities, 2 allowed unmaintained warnings). Evidence: `verification/verification-live-subgates-2026-12-31.json`.
 
 ## Open items
 
-- W-P2-06 live external acceptance matrix (requires real provider/channel credentials, Docker/Ollama services, unlocked interactive desktop).
-- macOS hosted runner availability (GitHub account side).
+- W-P2-06 remaining external acceptance matrix: live Ollama tool-call test, live hosted providers (text/tool/vision/thinking), live messaging channels, Docker Compose/container-smoke/Trivy/Gitleaks, live transcription, and hosted runner availability. These require real credentials, services, phones or macOS hosts not present on this machine; no row is claimed passed without recorded evidence.
