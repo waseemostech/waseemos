@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "verification_id": "refactor-audit-2026-12-30",
+  "date": "2026-12-30",
+  "scope": "Full-workspace audit from a clean target directory built solely from this workspace's source; shutdown run-admission race fix, dead Tailscale auth and unused waseemos-utils module removal, shared helper consolidation, and Windows test-robustness fix. Live external provider/channel/Docker/Ollama acceptance remains explicitly unverified (W-P2-06).",
+  "toolchain": {
+    "rustc": "1.99.1",
+    "cargo": "1.99.1",
+    "node": "v22.23.4",
+    "os": "Windows"
+  },
+  "environment": {
+    "docker_available": false,
+    "ollama_available": false,
+    "edge_available": true,
+    "ffmpeg_available": true,
+    "stale_cross_worktree_target_cleaned": true
+  },
+  "checks": [
+    {
+      "command": "cargo clean",
+      "status": "passed",
+      "notes": "Removed 12,963 files / 14.6 GiB of stale artifacts that had been built from a different WorkBuddy worktree (waseemos-mcp, waseemos-swarm crates and a different waseemos-config schema). Rebuilt all artifacts from D:/waseemostech.main source."
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "passed"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "status": "passed",
+      "exit_code": 0,
+      "suites": 64,
+      "unit_tests_passed": 411,
+      "unit_tests_failed": 0,
+      "ignored": 7,
+      "compiler_warnings": 0,
+      "notes": "Final run on the formatted tree includes the new shutdown_race integration test and the new auth/secret-redaction unit tests; all 7 ignored tests require external prerequisites tracked by W-P2-06."
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "status": "passed",
+      "exit_code": 0,
+      "warnings": 0
+    },
+    {
+      "command": "python scripts/verify-docs.py",
+      "status": "passed",
+      "exit_code": 0,
+      "notes": "31 documents, 105 relative links, 49 live WS methods, 1 OPEN backlog item, 13 pinned workflow actions, 35 organized JSON evidence files."
+    },
+    {
+      "command": "python scripts/check-deps.py",
+      "status": "passed",
+      "exit_code": 0,
+      "notes": "18 crates checked, 0 unused dependency findings, 0 unused workspace dependencies."
+    },
+    {
+      "command": "python -m unittest discover -s scripts/tests",
+      "status": "passed",
+      "tests_passed": 10
+    },
+    {
+      "command": "node --test scripts/tests/web_ui_test.mjs scripts/tests/ui_control_wiring_test.mjs",
+      "status": "passed",
+      "tests_passed": 5
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed",
+      "exit_code": 0
+    }
+  ],
+  "changes": {
+    "shutdown_run_admission": "GatewayState::run_message_with_images rejects queued runs after shutdown begins (before run registration or provider calls); regression test crates/waseemos-gateway/tests/shutdown_race.rs.",
+    "dead_code_removed": [
+      "crates/waseemos-gateway/src/auth.rs: TailscaleUser, tailscale header/proxy helpers, allow_tailscale field/params, .ts.net host branch, always-None user field",
+      "crates/waseemos-utils/src/{dedup,format,json,retry}.rs: test-only modules with no production callers; tokio/tracing deps removed from waseemos-utils",
+      "crates/waseemos-types/src/model.rs: is_anthropic/is_openai test-only helpers"
+    ],
+    "shared_helpers": [
+      "ChannelsConfig::is_enabled/set_enabled replace three duplicated match tables",
+      "waseemos_utils::secrets::SECRET_FIELD_NAMES and redact_secret_fields replace gateway redaction/secret-collection lists",
+      "runtime::collect_text unified across run_text, channel routing and HTTP chat",
+      "AgentRunner::build_prompt unified across prompt assembly and skill-trim retry",
+      "WebhookReceiver::bound_output_text delegates to secrets::bound_body"
+    ],
+    "test_robustness": "coding_tools compiles each exec run to a unique rustc output name on Windows to avoid exe-handle races; failing assertion prints tool output.",
+    "docs_synced": [
+      "README.md: shared redaction key list, connect-failure throttling truth, removal of Tailscale identity-header claim",
+      "ARCHITECTURE.md: waseemos-utils crate description",
+      "WORK.md: W-P2-08 CLOSED entry, index row, summary and archive row"
+    ]
+  },
+  "static_audits": {
+    "allow_dead_code_or_unused_in_crates": 0,
+    "todo_unimplemented_fixme_hack_in_non_test_src": 0,
+    "production_unwrap_calls_in_non_test_src": 0
+  },
+  "limitations": [
+    "W-P2-06 remains OPEN: live external provider, channel, Docker/Trivy, Ollama and unlocked interactive desktop acceptance matrices were not run (no credentials, Docker daemon or Ollama service on this host).",
+    "Earlier Edge CDP browser acceptance is recorded in verification/verification-hardening-edge-2026-12-29.json; not re-run in this pass."
+  ],
+  "source_sha256": {
+    "crates/waseemos-agent/src/runner.rs": "cb797f80ad0826c6f1f293ed9d168920115fc6731fd2b98fea53b99719962de6",
+    "crates/waseemos-agent/tests/coding_tools.rs": "863600b1b80ba8d3cf7234503e205cfaa84e056ab16285cad332976c4f8857f7",
+    "crates/waseemos-cli/src/main.rs": "1cecc3b69c9bc14b6d1ff69ba316aa5cfb775cdcfab9d68c064c1c894f752c19",
+    "crates/waseemos-config/src/schema.rs": "fc8fce8f486115309dcbb35cbba79eabb5f3f3298e4e604ee33c8fc04e55169a",
+    "crates/waseemos-gateway/src/auth.rs": "107f549e52f221157bec18f30faa18907f54f296e9fb6d66db7760e523afe84c",
+    "crates/waseemos-gateway/src/http_handler.rs": "37ad7891f6e84c099790f0e8a6518992796b012769a614c61332b372636240ee",
+    "crates/waseemos-gateway/src/runtime.rs": "ae1958101ded2cc99aebce5292402895b1c379fedb9c364bfd42e8dfbf2af30e",
+    "crates/waseemos-gateway/src/server.rs": "897ae151a9567d3eb4aa2b2c7e9808f42f662011e6a758ee85e45ce447a318e0",
+    "crates/waseemos-gateway/src/settings.rs": "80f22b40693b8a3c58e7b77981ecaae8bb932d05bf4b63f352db414dd6370cea",
+    "crates/waseemos-gateway/src/webhook.rs": "1724a0968028b4fc5d6acd8d8be551ad85ce7c1f6c8b1589304c5ebaad441dc3",
+    "crates/waseemos-gateway/src/ws_handler.rs": "c0298c4e9b983cf05049d22af071fb38a2144062ae7c747ea7564110547c9ad7",
+    "crates/waseemos-gateway/tests/shutdown_race.rs": "4725851ab4ff4051b953a506e5879df1dbbc09b3cf6bcd68636c63d3384e843c",
+    "crates/waseemos-tui/src/settings.rs": "18faec1bf18e6cf1897d7f07cc056fecf215893234535489f10043759f0ec6ab",
+    "crates/waseemos-types/src/model.rs": "10a1e2f5449d8da105e84204c90a1e6da96b8b3b1a74d69079f740eb8c679729",
+    "crates/waseemos-utils/Cargo.toml": "91b576450f57385df1229eb77a68bb56ea9728264905017348469ab9f2093e50",
+    "crates/waseemos-utils/src/lib.rs": "a6179f344b51e995992d1a2a5f83a7da0a5b0d53d8c79267a420d68fe9256f2f",
+    "crates/waseemos-utils/src/secrets.rs": "19d1aae4430cb31ed96500f536d500b8617126de0eb49bc65f34307d0ee3e974"
+  }
+}

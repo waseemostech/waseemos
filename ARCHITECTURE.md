@@ -196,7 +196,7 @@ Resource and capability bounds enforced by `WasmHost` (`crates/waseemos-adapters
 | `waseemos-skills` | `SKILL.md` frontmatter parser, dependency validator, relevance scorer, and file cache (64 KiB cap). |
 | `waseemos-infra` | In-memory exec approvals + JSONL audit, device pairing, exclusive Gateway lock, and OS URL opening. |
 | `waseemos-logging` | Structured stderr and rotating JSONL diagnostics. |
-| `waseemos-utils` | Shared secret redaction, bounded buffers, retry, formatting, and JSON merge helpers. |
+| `waseemos-utils` | Shared credential redaction and secret scrubbing (error strings, logs, config snapshots). |
 | `waseemos-cli` | `waseemos` binary entrypoint, subcommands, first-launch profile, `doctor`, and TUI launcher. |
 | `waseemos-ui-acceptance` | Explicit opt-in browser/UI acceptance tooling. |
 

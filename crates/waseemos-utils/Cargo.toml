@@ -5,12 +5,7 @@ edition.workspace = true
 authors.workspace = true
 license-file.workspace = true
 repository.workspace = true
-description = "Common utilities: secret scrubbing, retry, backoff, dedup, formatting and JSON helpers for WaseemOS"
+description = "Shared credential redaction and secret scrubbing helpers for WaseemOS"
 
 [dependencies]
 serde_json = { workspace = true }
-tokio = { workspace = true }
-tracing = { workspace = true }
-
-[dev-dependencies]
-tokio = { workspace = true }

@@ -180,15 +180,8 @@ fn current_timestamp() -> u64 {
         .as_secs()
 }
 
-fn bound_output_text(mut text: String) -> String {
-    if text.len() > WEBHOOK_OUTPUT_MAX_BYTES {
-        let mut end = WEBHOOK_OUTPUT_MAX_BYTES;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
-    text
+fn bound_output_text(text: String) -> String {
+    waseemos_utils::secrets::bound_body(&text, WEBHOOK_OUTPUT_MAX_BYTES).to_owned()
 }
 
 impl WebhookReceiver {

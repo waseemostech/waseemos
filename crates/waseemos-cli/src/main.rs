@@ -515,8 +515,6 @@ async fn run() -> anyhow::Result<()> {
                 config.gateway.auth.mode.clone(),
                 config.gateway.auth.token.clone(),
                 config.gateway.auth.password.clone(),
-                Some(false),
-                None,
             );
             waseemos_gateway::auth::assert_gateway_auth_configured(&auth)
                 .map_err(|error| anyhow::anyhow!(error))?;

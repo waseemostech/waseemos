@@ -340,20 +340,11 @@ fn apply_channel_enabled(
     kind: waseemos_types::channel::ChannelKind,
     enabled: bool,
 ) -> Result<(), WaseemError> {
-    use waseemos_types::channel::ChannelKind;
-    match kind {
-        ChannelKind::Whatsapp => channels.whatsapp.enabled = enabled,
-        ChannelKind::Telegram => channels.telegram.enabled = enabled,
-        ChannelKind::Discord => channels.discord.enabled = enabled,
-        ChannelKind::Slack => channels.slack.enabled = enabled,
-        ChannelKind::Signal => channels.signal.enabled = enabled,
-        ChannelKind::Imessage => channels.imessage.enabled = enabled,
-        ChannelKind::BlueBubbles => channels.bluebubbles.enabled = enabled,
-        _ => {
-            return Err(WaseemError::Config(format!(
-                "Channel '{kind}' has no network adapter in this build"
-            )))
-        }
+    if channels.set_enabled(kind, enabled) {
+        Ok(())
+    } else {
+        Err(WaseemError::Config(format!(
+            "Channel '{kind}' has no network adapter in this build"
+        )))
     }
-    Ok(())
 }

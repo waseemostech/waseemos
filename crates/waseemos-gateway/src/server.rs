@@ -362,17 +362,7 @@ async fn route_message(state: &GatewayState, event: ChannelEvent) -> Result<(), 
     } else {
         (format!("{}:{target}", event.channel), None)
     };
-    let (tx, mut rx) = mpsc::channel(64);
-    let run = state.run_message(&session, &text, None, None, tx);
-    tokio::pin!(run);
-    let mut output = String::new();
-    let mut open = true;
-    loop {
-        tokio::select! {
-            result=&mut run=>{result?;while let Ok(event)=rx.try_recv(){if let waseemos_agent::AgentEvent::TextDelta(delta)=event{output.push_str(&delta);}}break;},
-            event=rx.recv(),if open=>match event{Some(waseemos_agent::AgentEvent::TextDelta(delta))=>output.push_str(&delta),None=>open=false,_=>{}}
-        }
-    }
+    let output = state.run_text(&session, &text, None).await?;
     let max = event.channel.max_message_length();
     let mut chunk = String::new();
     let mut length = 0;

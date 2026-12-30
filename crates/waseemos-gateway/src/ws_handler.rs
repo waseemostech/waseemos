@@ -99,15 +99,10 @@ pub async fn ws_upgrade_handler(
         }
     }
     ws.max_message_size(2 * 1024 * 1024)
-        .on_upgrade(move |socket| handle_socket(socket, state, headers, remote))
+        .on_upgrade(move |socket| handle_socket(socket, state, headers))
 }
 
-async fn handle_socket(
-    socket: WebSocket,
-    state: Arc<GatewayState>,
-    headers: HeaderMap,
-    remote: SocketAddr,
-) {
+async fn handle_socket(socket: WebSocket, state: Arc<GatewayState>, headers: HeaderMap) {
     let browser = headers.contains_key("origin");
     let bearer = headers
         .get("authorization")
@@ -118,11 +113,7 @@ async fn handle_socket(
         token: Some(secret.clone()),
         password: Some(secret),
     });
-    let remote = remote.ip().to_string();
-    let mut authorized =
-        authorize_gateway_connect(&state.auth, header_auth.as_ref(), &headers, Some(&remote))
-            .await
-            .ok;
+    let mut authorized = authorize_gateway_connect(&state.auth, header_auth.as_ref()).ok;
     let connection_id = uuid::Uuid::new_v4().to_string();
     let (mut sink, mut stream) = socket.split();
     let (outbound_tx, mut outbound_rx) = mpsc::channel::<OutboundFrame>(OUTBOUND_QUEUE_CAPACITY);
@@ -211,9 +202,7 @@ async fn handle_socket(
         let method = Method::parse(&request.method);
         if method == Some(Method::Connect) {
             let auth = serde_json::from_value::<ConnectAuth>(request.params.clone()).ok();
-            let result =
-                authorize_gateway_connect(&state.auth, auth.as_ref(), &headers, Some(&remote))
-                    .await;
+            let result = authorize_gateway_connect(&state.auth, auth.as_ref());
             authorized = result.ok;
             if authorized {
                 connect_failures = 0;
@@ -837,7 +826,7 @@ pub async fn dispatch(
         }
         Method::WebhooksList => {
             let mut value = json!(state.webhooks.list_endpoints().await);
-            redact(&mut value);
+            waseemos_utils::secrets::redact_secret_fields(&mut value);
             Ok(value)
         }
         Method::WebhooksDelete => {
@@ -848,7 +837,7 @@ pub async fn dispatch(
         }
         Method::ConfigGet => {
             let mut value = serde_json::to_value(state.settings.snapshot().await)?;
-            redact(&mut value);
+            waseemos_utils::secrets::redact_secret_fields(&mut value);
             Ok(value)
         }
     }
@@ -898,35 +887,6 @@ fn signal_login_guidance(account: Option<&str>) -> String {
     format!(
         "Signal account/device is not registered in this signal-cli data dir. Link a device first with the official CLI: `signal-cli -a {account} link -n WaseemOS` (interactive device link, confirm on phone) or register/verify with signal-cli, then enable channels.signal and restart the gateway."
     )
-}
-
-fn redact(value: &mut Value) {
-    if let Some(object) = value.as_object_mut() {
-        for (key, value) in object {
-            if [
-                "api_key",
-                "default_secret",
-                "api_password",
-                "password",
-                "token",
-                "bot_token",
-                "app_token",
-                "websocket_password",
-                "secret",
-            ]
-            .contains(&key.as_str())
-                && !value.is_null()
-            {
-                *value = json!("[redacted]");
-            } else {
-                redact(value);
-            }
-        }
-    } else if let Some(array) = value.as_array_mut() {
-        for value in array {
-            redact(value);
-        }
-    }
 }
 
 async fn register_client(state: &GatewayState, id: &str, tx: &mpsc::Sender<String>) {

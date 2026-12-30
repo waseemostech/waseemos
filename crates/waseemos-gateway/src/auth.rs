@@ -16,16 +16,13 @@ pub struct ResolvedGatewayAuth {
     pub mode: ResolvedGatewayAuthMode,
     pub token: Option<String>,
     pub password: Option<String>,
-    pub allow_tailscale: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GatewayAuthResult {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>, // "none" | "token" | "password" | "tailscale" | "device-token"
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user: Option<String>,
+    pub method: Option<String>, // "none" | "token" | "password"
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -34,13 +31,6 @@ pub struct GatewayAuthResult {
 pub struct ConnectAuth {
     pub token: Option<String>,
     pub password: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct TailscaleUser {
-    pub login: String,
-    pub name: String,
-    pub profile_pic: Option<String>,
 }
 
 fn safe_equal(provided: &str, expected: &str) -> bool {
@@ -55,102 +45,10 @@ fn safe_equal(provided: &str, expected: &str) -> bool {
     verifier.verify_slice(&tag).is_ok()
 }
 
-fn is_loopback_address(ip: Option<&str>) -> bool {
-    let ip = match ip {
-        Some(i) => i,
-        None => return false,
-    };
-    if ip == "127.0.0.1" {
-        return true;
-    }
-    if ip.starts_with("127.") {
-        return true;
-    }
-    if ip == "::1" {
-        return true;
-    }
-    if ip.starts_with("::ffff:127.") {
-        return true;
-    }
-    false
-}
-
-fn get_host_name(host_header: Option<&str>) -> String {
-    let host = host_header.unwrap_or("").trim().to_lowercase();
-    if host.is_empty() {
-        return "".to_string();
-    }
-    if host.starts_with('[') {
-        if let Some(end) = host.find(']') {
-            return host[1..end].to_string();
-        }
-    }
-    let parts: Vec<&str> = host.split(':').collect();
-    parts.first().unwrap_or(&"").to_string()
-}
-
-fn is_local_direct_request(headers: &HeaderMap, remote_addr: Option<&str>) -> bool {
-    if !is_loopback_address(remote_addr) {
-        return false;
-    }
-
-    let host_header = headers.get("host").and_then(|h| h.to_str().ok());
-    let host = get_host_name(host_header);
-    let host_is_local = host == "localhost" || host == "127.0.0.1" || host == "::1";
-    let host_is_tailscale_serve = host.ends_with(".ts.net");
-
-    let has_forwarded = headers.contains_key("x-forwarded-for")
-        || headers.contains_key("x-real-ip")
-        || headers.contains_key("x-forwarded-host");
-
-    (host_is_local || host_is_tailscale_serve) && !has_forwarded
-}
-
-fn get_tailscale_user(headers: &HeaderMap) -> Option<TailscaleUser> {
-    let login = headers.get("tailscale-user-login")?.to_str().ok()?.trim();
-    if login.is_empty() {
-        return None;
-    }
-
-    let name_raw = headers
-        .get("tailscale-user-name")
-        .and_then(|h| h.to_str().ok());
-    let profile_pic = headers
-        .get("tailscale-user-profile-pic")
-        .and_then(|h| h.to_str().ok());
-
-    let name = match name_raw {
-        Some(n) if !n.trim().is_empty() => n.trim().to_string(),
-        _ => login.to_string(),
-    };
-
-    let pic_str = profile_pic
-        .filter(|p| !p.trim().is_empty())
-        .map(|p| p.trim().to_string());
-
-    Some(TailscaleUser {
-        login: login.to_string(),
-        name,
-        profile_pic: pic_str,
-    })
-}
-
-fn has_tailscale_proxy_headers(headers: &HeaderMap) -> bool {
-    headers.contains_key("x-forwarded-for")
-        && headers.contains_key("x-forwarded-proto")
-        && headers.contains_key("x-forwarded-host")
-}
-
-fn is_tailscale_proxy_request(headers: &HeaderMap, remote_addr: Option<&str>) -> bool {
-    is_loopback_address(remote_addr) && has_tailscale_proxy_headers(headers)
-}
-
 pub fn resolve_gateway_auth(
     mode_config: Option<String>,
     token_config: Option<String>,
     password_config: Option<String>,
-    allow_tailscale_config: Option<bool>,
-    tailscale_mode: Option<String>,
 ) -> ResolvedGatewayAuth {
     let token =
         token_config.or_else(|| waseemos_config::env_compat::var("WASEEMOS_GATEWAY_TOKEN").ok());
@@ -172,15 +70,10 @@ pub fn resolve_gateway_auth(
         }
     };
 
-    let allow_tailscale = allow_tailscale_config.unwrap_or_else(|| {
-        tailscale_mode.as_deref() == Some("serve") && mode != ResolvedGatewayAuthMode::Password
-    });
-
     ResolvedGatewayAuth {
         mode,
         token,
         password,
-        allow_tailscale,
     }
 }
 
@@ -204,52 +97,17 @@ pub fn assert_gateway_auth_configured(auth: &ResolvedGatewayAuth) -> Result<(), 
     Ok(())
 }
 
-pub async fn authorize_gateway_connect(
+/// Resolve a `connect` frame against the configured gateway credential mode.
+/// Transport-level checks (Origin/Host matching, loopback-only unauthenticated
+/// access) are enforced by the HTTP/WebSocket handlers before this runs.
+pub fn authorize_gateway_connect(
     auth: &ResolvedGatewayAuth,
     connect_auth: Option<&ConnectAuth>,
-    headers: &HeaderMap,
-    remote_addr: Option<&str>,
 ) -> GatewayAuthResult {
-    let local_direct = is_local_direct_request(headers, remote_addr);
-
-    if auth.allow_tailscale && !local_direct {
-        let tailscale_user = get_tailscale_user(headers);
-        let tailscale_proxy = is_tailscale_proxy_request(headers, remote_addr);
-
-        if let (Some(u), true) = (&tailscale_user, tailscale_proxy) {
-            return GatewayAuthResult {
-                ok: true,
-                method: Some("tailscale".to_string()),
-                user: Some(u.login.clone()),
-                reason: None,
-            };
-        }
-
-        if auth.mode == ResolvedGatewayAuthMode::None {
-            if tailscale_user.is_none() {
-                return GatewayAuthResult {
-                    ok: false,
-                    method: None,
-                    user: None,
-                    reason: Some("tailscale_user_missing".to_string()),
-                };
-            }
-            if !tailscale_proxy {
-                return GatewayAuthResult {
-                    ok: false,
-                    method: None,
-                    user: None,
-                    reason: Some("tailscale_proxy_missing".to_string()),
-                };
-            }
-        }
-    }
-
     if auth.mode == ResolvedGatewayAuthMode::None {
         return GatewayAuthResult {
             ok: true,
             method: Some("none".to_string()),
-            user: None,
             reason: None,
         };
     }
@@ -261,7 +119,6 @@ pub async fn authorize_gateway_connect(
                 return GatewayAuthResult {
                     ok: false,
                     method: None,
-                    user: None,
                     reason: Some("token_missing_config".to_string()),
                 };
             }
@@ -273,7 +130,6 @@ pub async fn authorize_gateway_connect(
                 return GatewayAuthResult {
                     ok: false,
                     method: None,
-                    user: None,
                     reason: Some("token_missing".to_string()),
                 };
             }
@@ -283,7 +139,6 @@ pub async fn authorize_gateway_connect(
             return GatewayAuthResult {
                 ok: false,
                 method: None,
-                user: None,
                 reason: Some("token_mismatch".to_string()),
             };
         }
@@ -291,7 +146,6 @@ pub async fn authorize_gateway_connect(
         return GatewayAuthResult {
             ok: true,
             method: Some("token".to_string()),
-            user: None,
             reason: None,
         };
     }
@@ -303,7 +157,6 @@ pub async fn authorize_gateway_connect(
                 return GatewayAuthResult {
                     ok: false,
                     method: None,
-                    user: None,
                     reason: Some("password_missing_config".to_string()),
                 };
             }
@@ -315,7 +168,6 @@ pub async fn authorize_gateway_connect(
                 return GatewayAuthResult {
                     ok: false,
                     method: None,
-                    user: None,
                     reason: Some("password_missing".to_string()),
                 };
             }
@@ -325,7 +177,6 @@ pub async fn authorize_gateway_connect(
             return GatewayAuthResult {
                 ok: false,
                 method: None,
-                user: None,
                 reason: Some("password_mismatch".to_string()),
             };
         }
@@ -333,7 +184,6 @@ pub async fn authorize_gateway_connect(
         return GatewayAuthResult {
             ok: true,
             method: Some("password".to_string()),
-            user: None,
             reason: None,
         };
     }
@@ -341,7 +191,6 @@ pub async fn authorize_gateway_connect(
     GatewayAuthResult {
         ok: false,
         method: None,
-        user: None,
         reason: Some("unauthorized".to_string()),
     }
 }
@@ -361,9 +210,17 @@ pub(crate) fn local_host_header(headers: &HeaderMap) -> bool {
                     .is_ok_and(|ip| ip.is_loopback())
         })
 }
+
 #[cfg(test)]
 mod host_tests {
     use super::*;
+
+    fn headers(host: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("host", host.parse().unwrap());
+        headers
+    }
+
     #[test]
     fn host_must_be_actual_loopback() {
         for (value, expected) in [
@@ -373,9 +230,50 @@ mod host_tests {
             ("127.example.org:18789", false),
             ("example.org", false),
         ] {
-            let mut headers = HeaderMap::new();
-            headers.insert("host", value.parse().unwrap());
-            assert_eq!(local_host_header(&headers), expected, "{value}");
+            assert_eq!(local_host_header(&headers(value)), expected, "{value}");
         }
+    }
+
+    #[test]
+    fn connect_auth_resolves_token_password_and_none_modes() {
+        let none = resolve_gateway_auth(Some("none".into()), None, None);
+        assert!(authorize_gateway_connect(&none, None).ok);
+
+        let token = resolve_gateway_auth(Some("token".into()), Some("s3cret".into()), None);
+        assert!(
+            authorize_gateway_connect(
+                &token,
+                Some(&ConnectAuth {
+                    token: Some("s3cret".into()),
+                    password: None,
+                })
+            )
+            .ok
+        );
+        let mismatch = authorize_gateway_connect(
+            &token,
+            Some(&ConnectAuth {
+                token: Some("wrong".into()),
+                password: None,
+            }),
+        );
+        assert!(!mismatch.ok);
+        assert_eq!(mismatch.reason.as_deref(), Some("token_mismatch"));
+
+        let password = resolve_gateway_auth(None, None, Some("pw".into()));
+        assert_eq!(password.mode, ResolvedGatewayAuthMode::Password);
+        assert!(
+            authorize_gateway_connect(
+                &password,
+                Some(&ConnectAuth {
+                    token: None,
+                    password: Some("pw".into()),
+                })
+            )
+            .ok
+        );
+
+        let missing = authorize_gateway_connect(&token, None);
+        assert_eq!(missing.reason.as_deref(), Some("token_missing"));
     }
 }

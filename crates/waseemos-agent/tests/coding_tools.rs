@@ -54,10 +54,12 @@ async fn actual_rust_test_failure_edit_repair_and_plan_evidence() {
     let dir = tempfile::tempdir().unwrap();
     let tools = ToolRegistry::for_workspace(dir.path(), false).unwrap();
     let source = "fn add(a:i32,b:i32)->i32{a-b}\n#[test]fn sums(){assert_eq!(add(2,3),5);}";
+    // Each run compiles to a fresh executable name: reusing one output path
+    // races with Windows releasing/scanner-locking the just-executed binary.
     let command = if cfg!(windows) {
-        "& rustc --test code.rs -o code-tests.exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & .\\code-tests.exe; exit $LASTEXITCODE"
+        "$exe = \"code-tests-$([guid]::NewGuid().ToString('N')).exe\"; & rustc --test code.rs -o $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & \".\\$exe\"; exit $LASTEXITCODE"
     } else {
-        "rustc --test code.rs -o code-tests && ./code-tests"
+        "exe=\"code-tests-$$\"; rustc --test code.rs -o \"$exe\" && \"./$exe\""
     };
     let calls = vec![
         call(
@@ -110,7 +112,11 @@ async fn actual_rust_test_failure_edit_repair_and_plan_evidence() {
         .as_str()
         .unwrap()
         .contains("FAILED"));
-    assert_eq!(results[3]["content"][0]["is_error"], false);
+    assert_eq!(
+        results[3]["content"][0]["is_error"], false,
+        "passing test run failed: {}",
+        results[3]["content"][0]["content"]
+    );
     assert!(results[3]["content"][0]["content"]
         .as_str()
         .unwrap()

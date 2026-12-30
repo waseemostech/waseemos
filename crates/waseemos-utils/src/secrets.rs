@@ -79,6 +79,43 @@ pub fn bound_body(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
+/// Field names that carry credential material in configuration and API
+/// snapshots. Single source of truth for both JSON redaction (RPC responses)
+/// and value collection (log/error scrubbing).
+pub const SECRET_FIELD_NAMES: &[&str] = &[
+    "api_key",
+    "default_secret",
+    "api_password",
+    "password",
+    "token",
+    "bot_token",
+    "app_token",
+    "websocket_password",
+    "secret",
+];
+
+/// Recursively replace every non-null value stored under a
+/// [`SECRET_FIELD_NAMES`] key with `"[redacted]"`.
+pub fn redact_secret_fields(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(object) => {
+            for (key, child) in object {
+                if SECRET_FIELD_NAMES.contains(&key.as_str()) && !child.is_null() {
+                    *child = serde_json::Value::String("[redacted]".into());
+                } else {
+                    redact_secret_fields(child);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_secret_fields(item);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +153,23 @@ mod tests {
         assert_eq!(bound_body("abcdef", 3), "abc");
         assert_eq!(bound_body("aébc", 2), "a");
         assert_eq!(bound_body("short", 100), "short");
+    }
+
+    #[test]
+    fn redact_secret_fields_masks_nested_credentials_and_keeps_null() {
+        let mut value = serde_json::json!({
+            "agent": {"model": "openai/gpt"},
+            "providers": {"openai": {"api_key": "sk-live-secret", "base_url": "https://x"}},
+            "channels": {"telegram": {"bot_token": "123:secret", "enabled": true}},
+            "webhooks": {"default_secret": null},
+            "list": [{"token": "abc"}]
+        });
+        redact_secret_fields(&mut value);
+        assert_eq!(value["providers"]["openai"]["api_key"], "[redacted]");
+        assert_eq!(value["providers"]["openai"]["base_url"], "https://x");
+        assert_eq!(value["channels"]["telegram"]["bot_token"], "[redacted]");
+        assert_eq!(value["agent"]["model"], "openai/gpt");
+        assert!(value["webhooks"]["default_secret"].is_null());
+        assert_eq!(value["list"][0]["token"], "[redacted]");
     }
 }

@@ -191,6 +191,46 @@ pub struct ChannelsConfig {
     pub bluebubbles: BlueBubblesConfig,
 }
 
+impl ChannelsConfig {
+    /// Whether the network adapter for `kind` is enabled. Returns `false` for
+    /// channel kinds that have no network adapter in this build.
+    pub fn is_enabled(&self, kind: waseemos_types::channel::ChannelKind) -> bool {
+        use waseemos_types::channel::ChannelKind;
+        match kind {
+            ChannelKind::Whatsapp => self.whatsapp.enabled,
+            ChannelKind::Telegram => self.telegram.enabled,
+            ChannelKind::Discord => self.discord.enabled,
+            ChannelKind::Slack => self.slack.enabled,
+            ChannelKind::Signal => self.signal.enabled,
+            ChannelKind::Imessage => self.imessage.enabled,
+            ChannelKind::BlueBubbles => self.bluebubbles.enabled,
+            _ => false,
+        }
+    }
+
+    /// Set the `enabled` flag for `kind`. Returns `false` without modifying the
+    /// configuration when the kind has no network adapter in this build.
+    pub fn set_enabled(
+        &mut self,
+        kind: waseemos_types::channel::ChannelKind,
+        enabled: bool,
+    ) -> bool {
+        use waseemos_types::channel::ChannelKind;
+        let slot = match kind {
+            ChannelKind::Whatsapp => &mut self.whatsapp.enabled,
+            ChannelKind::Telegram => &mut self.telegram.enabled,
+            ChannelKind::Discord => &mut self.discord.enabled,
+            ChannelKind::Slack => &mut self.slack.enabled,
+            ChannelKind::Signal => &mut self.signal.enabled,
+            ChannelKind::Imessage => &mut self.imessage.enabled,
+            ChannelKind::BlueBubbles => &mut self.bluebubbles.enabled,
+            _ => return false,
+        };
+        *slot = enabled;
+        true
+    }
+}
+
 /// WhatsApp channel configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]

@@ -55,8 +55,6 @@ impl GatewayForm {
             config.gateway.auth.mode.clone(),
             config.gateway.auth.token.clone(),
             config.gateway.auth.password.clone(),
-            Some(false),
-            None,
         );
         waseemos_gateway::auth::assert_gateway_auth_configured(&auth).map_err(str::to_string)?;
         if !matches!(

@@ -1,9 +1,6 @@
 //! # waseemos-utils
 //!
-//! Common utilities used across all WaseemOS crates.
+//! Shared credential redaction and secret scrubbing for WaseemOS error
+//! strings, logs and configuration snapshots.
 
-pub mod dedup;
-pub mod format;
-pub mod json;
-pub mod retry;
 pub mod secrets;

@@ -37,16 +37,6 @@ impl ModelId {
             model: model.into(),
         }
     }
-
-    /// Whether this is an Anthropic model.
-    pub fn is_anthropic(&self) -> bool {
-        self.provider == "anthropic"
-    }
-
-    /// Whether this is an OpenAI model.
-    pub fn is_openai(&self) -> bool {
-        self.provider == "openai"
-    }
 }
 
 impl fmt::Display for ModelId {
@@ -103,8 +93,6 @@ mod tests {
         let id = ModelId::parse("anthropic/claude-opus-4-5").unwrap();
         assert_eq!(id.provider, "anthropic");
         assert_eq!(id.model, "claude-opus-4-5");
-        assert!(id.is_anthropic());
-        assert!(!id.is_openai());
     }
 
     #[test]

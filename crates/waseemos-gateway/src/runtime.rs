@@ -105,8 +105,6 @@ impl GatewayState {
             config.gateway.auth.mode.clone(),
             config.gateway.auth.token.clone(),
             config.gateway.auth.password.clone(),
-            Some(false),
-            None,
         );
         assert_gateway_auth_configured(&auth).map_err(|e| WaseemError::Config(e.into()))?;
         let mut tools = ToolRegistry::for_workspace(
@@ -458,7 +456,7 @@ impl GatewayState {
         *self.channel_event_tx.lock().await = Some(tx.clone());
         let c = self.settings.snapshot().await.channels;
         for kind in ChannelKind::ADAPTER_CHANNELS {
-            if !channel_is_enabled(&c, kind) {
+            if !c.is_enabled(kind) {
                 continue;
             }
             if let Ok(adapter) = Self::build_channel(kind, &c) {
@@ -494,7 +492,7 @@ impl GatewayState {
             // Enable on the cloned config handed to the adapter constructor so
             // adapters checking `self.config.enabled` (like iMessage) start cleanly
             // without mutating persisted config before `start()` succeeds.
-            set_channel_enabled_flag(&mut channels_cfg, kind, true);
+            channels_cfg.set_enabled(kind, true);
             let adapter = Self::build_channel(kind, &channels_cfg)?;
             self.channels.register(adapter).await;
         }
@@ -550,17 +548,24 @@ impl GatewayState {
         message: &str,
         model: Option<&str>,
     ) -> Result<String, WaseemError> {
-        let (tx, mut rx) = mpsc::channel(64);
-        let run = self.run_message(id, message, model, None, tx);
-        tokio::pin!(run);
-        let mut output = String::new();
-        let mut open = true;
-        loop {
-            tokio::select! {
-                result = &mut run => { result?; while let Ok(event) = rx.try_recv() { if let AgentEvent::TextDelta(delta) = event { output.push_str(&delta); } } return Ok(output); },
-                event = rx.recv(), if open => match event { Some(AgentEvent::TextDelta(delta)) => output.push_str(&delta), None => open=false, _ => {} }
-            }
-        }
+        self.run_text_with_images(id, message, model, None, &[])
+            .await
+    }
+
+    /// Run one turn and return its streamed assistant text. Used by the HTTP
+    /// chat endpoint and channel routing, which need the complete reply rather
+    /// than live events.
+    pub async fn run_text_with_images(
+        &self,
+        id: &str,
+        message: &str,
+        model: Option<&str>,
+        thinking: Option<ThinkingLevel>,
+        images: &[crate::image_input::ImageInput],
+    ) -> Result<String, WaseemError> {
+        let (tx, rx) = mpsc::channel(64);
+        let run = self.run_message_with_images(id, message, model, thinking, images, tx);
+        collect_text(run, rx).await
     }
 
     pub async fn run_message(
@@ -608,6 +613,13 @@ impl GatewayState {
         // readers (`sessions.history`, status) stay responsive during a run.
         let gate = self.session_gate(id).await;
         let _gate_guard = gate.lock().await;
+        // A run queued behind the per-session gate can be woken after the
+        // gateway started shutting down. Reject it before it registers or
+        // touches the provider so `gateway.stop` never leaves model work
+        // starting after the shutdown sequence has passed this session.
+        if self.is_shutting_down() {
+            return Err(WaseemError::Gateway(SHUTTING_DOWN_ERROR.into()));
+        }
         // Global run cap (W-P1-02): acquire immediately or reject fast with an
         // explicit overload error. Acquiring only after the per-session gate
         // means same-session turns queued behind an active run never consume
@@ -878,6 +890,40 @@ impl GatewayState {
         result
     }
 }
+
+/// Drive an agent run to completion while collecting its streamed assistant
+/// text. `run` is dropped when the consumer future is dropped (client
+/// disconnect), which triggers the same interrupted-turn finalization as any
+/// other dropped run future.
+pub async fn collect_text<F>(
+    run: F,
+    mut rx: mpsc::Receiver<AgentEvent>,
+) -> Result<String, WaseemError>
+where
+    F: std::future::Future<Output = Result<(), WaseemError>>,
+{
+    tokio::pin!(run);
+    let mut output = String::new();
+    let mut open = true;
+    loop {
+        tokio::select! {
+            result = &mut run => {
+                result?;
+                while let Ok(event) = rx.try_recv() {
+                    if let AgentEvent::TextDelta(delta) = event {
+                        output.push_str(&delta);
+                    }
+                }
+                return Ok(output);
+            }
+            event = rx.recv(), if open => match event {
+                Some(AgentEvent::TextDelta(delta)) => output.push_str(&delta),
+                None => open = false,
+                _ => {}
+            },
+        }
+    }
+}
 #[derive(Serialize, Deserialize)]
 struct StoredSession {
     #[serde(default)]
@@ -892,16 +938,7 @@ fn config_redaction_secrets(config: &WaseemosConfig) -> Vec<String> {
         match value {
             serde_json::Value::Object(map) => {
                 for (key, child) in map {
-                    if matches!(
-                        key.as_str(),
-                        "api_key"
-                            | "api_password"
-                            | "password"
-                            | "token"
-                            | "bot_token"
-                            | "app_token"
-                            | "secret"
-                    ) {
+                    if waseemos_utils::secrets::SECRET_FIELD_NAMES.contains(&key.as_str()) {
                         if let Some(secret) = child.as_str().filter(|s| !s.trim().is_empty()) {
                             out.push(secret.to_string());
                         }
@@ -1133,35 +1170,6 @@ impl SessionStore {
     }
 }
 
-fn channel_is_enabled(c: &waseemos_config::schema::ChannelsConfig, kind: ChannelKind) -> bool {
-    match kind {
-        ChannelKind::Whatsapp => c.whatsapp.enabled,
-        ChannelKind::Telegram => c.telegram.enabled,
-        ChannelKind::Discord => c.discord.enabled,
-        ChannelKind::Slack => c.slack.enabled,
-        ChannelKind::Signal => c.signal.enabled,
-        ChannelKind::Imessage => c.imessage.enabled,
-        ChannelKind::BlueBubbles => c.bluebubbles.enabled,
-        _ => false,
-    }
-}
-
-fn set_channel_enabled_flag(
-    c: &mut waseemos_config::schema::ChannelsConfig,
-    kind: ChannelKind,
-    enabled: bool,
-) {
-    match kind {
-        ChannelKind::Whatsapp => c.whatsapp.enabled = enabled,
-        ChannelKind::Telegram => c.telegram.enabled = enabled,
-        ChannelKind::Discord => c.discord.enabled = enabled,
-        ChannelKind::Slack => c.slack.enabled = enabled,
-        ChannelKind::Signal => c.signal.enabled = enabled,
-        ChannelKind::Imessage => c.imessage.enabled = enabled,
-        ChannelKind::BlueBubbles => c.bluebubbles.enabled = enabled,
-        _ => {}
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;

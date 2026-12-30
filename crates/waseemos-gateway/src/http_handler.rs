@@ -35,7 +35,7 @@ pub struct ChatRequest {
     #[serde(default)]
     stream: bool,
 }
-async fn authenticate(state: &GatewayState, headers: &HeaderMap, remote: SocketAddr) -> bool {
+fn authenticate(state: &GatewayState, headers: &HeaderMap, remote: SocketAddr) -> bool {
     if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
         let authority = origin
             .strip_prefix("http://")
@@ -59,14 +59,7 @@ async fn authenticate(state: &GatewayState, headers: &HeaderMap, remote: SocketA
         token: Some(s.into()),
         password: Some(s.into()),
     });
-    authorize_gateway_connect(
-        &state.auth,
-        credentials.as_ref(),
-        headers,
-        Some(&remote.ip().to_string()),
-    )
-    .await
-    .ok
+    authorize_gateway_connect(&state.auth, credentials.as_ref()).ok
 }
 fn event(event: AgentEvent) -> Event {
     let (kind, data) = match event {
@@ -120,7 +113,7 @@ impl FromRequest<Arc<GatewayState>> for AuthedChatRequest {
                 "Gateway is shutting down",
             ));
         }
-        if !authenticate(state, &headers, remote).await {
+        if !authenticate(state, &headers, remote) {
             return Err(error_response(StatusCode::UNAUTHORIZED, "Unauthorized"));
         }
         let bytes = to_bytes(body, MAX_CHAT_BODY_BYTES).await.map_err(|_| {
@@ -174,26 +167,17 @@ pub async fn chat_handler(
             .keep_alive(KeepAlive::default())
             .into_response();
     }
-    let (tx, mut rx) = mpsc::channel(64);
-    let run = state.run_message_with_images(
-        &session,
-        &request.message,
-        request.model.as_deref(),
-        request.thinking,
-        &request.images,
-        tx,
-    );
-    tokio::pin!(run);
-    let mut text = String::new();
-    let mut open = true;
-    let result = loop {
-        tokio::select! {
-            result=&mut run=>{while let Ok(event)=rx.try_recv(){if let AgentEvent::TextDelta(delta)=event{text.push_str(&delta);}}break result;},
-            incoming=rx.recv(),if open=>match incoming{Some(AgentEvent::TextDelta(delta))=>text.push_str(&delta),None=>open=false,_=>{}},
-        }
-    };
-    match result {
-        Ok(()) => Json(json!({"session_id":session,"text":text})).into_response(),
+    let text = state
+        .run_text_with_images(
+            &session,
+            &request.message,
+            request.model.as_deref(),
+            request.thinking,
+            &request.images,
+        )
+        .await;
+    match text {
+        Ok(text) => Json(json!({"session_id":session,"text":text})).into_response(),
         Err(waseemos_types::WaseemError::Overloaded(message)) => (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({"error":message,"session_id":session})),
