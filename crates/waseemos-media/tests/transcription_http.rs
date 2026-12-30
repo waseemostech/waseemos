@@ -374,16 +374,26 @@ async fn config_validation_rejects_missing_key_and_bad_timeouts() {
 fn write_whisper_script(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
     #[cfg(windows)]
     let path = dir.join("fake-whisper.cmd");
-    #[cfg(unix)]
-    let path = dir.join("fake-whisper.sh");
+    #[cfg(windows)]
     std::fs::write(&path, body).unwrap();
+    // Write the Unix helper through a temporary file and rename it into place.
+    // Executing a script that was just closed after writing can fail on Linux
+    // with ETXTBSY ("Text file busy") while the inode's write count drains.
     #[cfg(unix)]
-    {
+    let path = {
         use std::os::unix::fs::PermissionsExt;
-        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        let staging = dir.join(".fake-whisper.sh.staging");
+        let mut file = std::fs::File::create(&staging).unwrap();
+        std::io::Write::write_all(&mut file, body.as_bytes()).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        let mut permissions = std::fs::metadata(&staging).unwrap().permissions();
         permissions.set_mode(0o755);
-        std::fs::set_permissions(&path, permissions).unwrap();
-    }
+        std::fs::set_permissions(&staging, permissions).unwrap();
+        let path = dir.join("fake-whisper.sh");
+        std::fs::rename(&staging, &path).unwrap();
+        path
+    };
     path
 }
 
