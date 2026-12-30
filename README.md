@@ -195,6 +195,7 @@ Host shell commands (`exec`, `process`) run with the operating-system permission
 | [docs/ui-design-system.md](docs/ui-design-system.md) | Obsidian & Indigo Web/TUI visual tokens and the rules for wiring live adapter status into the UI |
 | [docs/adapters/README.md](docs/adapters/README.md) | Adapter architecture, implemented trust/package/WASI boundary, status catalog, phase contracts, security model and Mermaid diagrams |
 | [docs/operations.md](docs/operations.md) | Docker Compose, read-only container hardening, data files and lock semantics, complete environment-variable table, logging/tracing and `container-smoke.sh` |
+| [docs/error-bot.md](docs/error-bot.md) | Independent GitHub CI error-check bot: triggers, real log analysis, `/check-errors` command, report format and local dry-run |
 | [STATUS.md](STATUS.md) | Current hosted CI results, root causes fixed in the latest sessions and the remaining open items |
 | [verification/](verification/) | Committed JSON verification evidence and branding asset provenance |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | **Historical** dated log (2026-10-16 to 2026-10-18) from an earlier checkout at `C:\Users\waseem\Desktop\waseemos-rust`; preserved verbatim with a historical notice at the top |

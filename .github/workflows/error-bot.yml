@@ -1,0 +1,50 @@
+# Independent CI error-check bot: inspects real Actions failures, deduplicates
+# error signatures from job logs and posts/updates one diagnostic report.
+name: CI error bot
+on:
+  workflow_run:
+    workflows: ['Rust quality', 'Container and security', 'Secret protection']
+    types: [completed]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Bot mode (auto, run, issue, health)
+        required: false
+        default: auto
+permissions:
+  contents: read
+  actions: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: error-bot-${{ github.event.workflow_run.id || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    name: Diagnose CI errors
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/check-errors')) ||
+      (github.event_name == 'workflow_run' && contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run unit tests for the error-check bot
+        run: python -m unittest discover -s scripts/tests -v
+      - name: Diagnose and report real CI errors
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          BOT_MODE: ${{ inputs.mode || 'auto' }}
+        run: python scripts/github_error_bot.py --mode "$BOT_MODE"
