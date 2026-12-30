@@ -93,10 +93,11 @@ jobs:
           first="$PWD/target-repro-a"
           second="$PWD/target-repro-b"
           # cranelift-codegen's generated ISLE files embed absolute OUT_DIR paths
-          # in panic Location metadata. Identical RUSTFLAGS for both builds plus
-          # path remapping makes those embedded paths byte-identical across
-          # independent target directories without disabling the hash check.
-          export RUSTFLAGS="--remap-path-prefix=${first}=/repro-target --remap-path-prefix=${second}=/repro-target --remap-path-prefix=${PWD}=/src"
+          # in panic Location metadata. rustc applies --remap-path-prefix rules
+          # last-match-wins, so the broad workspace remap must come first and the
+          # specific target-dir remaps last; both builds share identical RUSTFLAGS
+          # so the embedded paths become byte-identical across target dirs.
+          export RUSTFLAGS="--remap-path-prefix=${PWD}=/src --remap-path-prefix=${first}=/repro-target --remap-path-prefix=${second}=/repro-target"
           SOURCE_DATE_EPOCH=0 CARGO_TARGET_DIR="$first" cargo build --locked --release --package waseemos-cli --bin waseemos
           SOURCE_DATE_EPOCH=0 CARGO_TARGET_DIR="$second" cargo build --locked --release --package waseemos-cli --bin waseemos
           binary_a="$first/release/waseemos"
