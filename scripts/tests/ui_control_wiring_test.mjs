@@ -321,3 +321,62 @@ test("every tab opens from a hash deep link and fits a laptop viewport without p
   );
   assert.ok(!design.includes("\u00b9" + "3"), "mojibake glyph must not remain in the stylesheet");
 });
+
+test("provider model panel, summary chips and quick connect report state truthfully", async () => {
+  const providers = await readFile(join(assets, "features/providers.js"), "utf8");
+  assert.match(
+    providers,
+    /count\.textContent = "NO MATCH";/,
+    "an empty model filter must not keep claiming live models are listed",
+  );
+  assert.match(
+    providers,
+    /count\.textContent = `\$\{shown\.length\} OF \$\{filtered\.length\} MODELS`;/,
+    "a filtered model list must show how many rows of how many matches are rendered",
+  );
+  assert.match(
+    providers,
+    /LIVE MODEL\$\{filtered\.length === 1 \? "" : "S"\}/,
+    "a single live model must use the singular label",
+  );
+  assert.match(
+    providers,
+    /node\("strong", \{ id: "summary-switch" \}, switchSummaryText\(\)\)/,
+    "the auto-switch summary chip must reflect the real model-list state",
+  );
+  for (const text of [
+    "On · checking live list…",
+    "On · live list unavailable",
+    "On · no live list yet",
+  ]) {
+    assert.ok(providers.includes(text), `summary chip is missing the state text: ${text}`);
+  }
+  assert.match(
+    providers,
+    /`\$\{ready\} of \$\{catalog\.providers\.length\}`/,
+    "ready providers must be shown against the total provider count",
+  );
+  assert.match(
+    providers,
+    /box\.textContent = error\.message;\s*\n\s*\$\("quick-hints"\)\.hidden = true;/,
+    "a failed one-key connect must hide the green success hints",
+  );
+  assert.match(
+    providers,
+    /const resetQuickFeedback = \(\) => \{[\s\S]*?\$\("quick-hints"\)\.hidden = false;[\s\S]*?\};/,
+    "editing the quick-connect form must reset the previous result",
+  );
+  assert.match(providers, /\$\("quick-api-key"\)\.oninput = resetQuickFeedback;/);
+  assert.match(providers, /\$\("quick-provider"\)\.onchange = resetQuickFeedback;/);
+  const design = await readFile(join(assets, "styles/design.css"), "utf8");
+  assert.match(
+    design,
+    /@media \(max-height: 700px\)\s*\{[\s\S]*?\.nav-item\s*\{[^}]*padding:\s*5px 10px/s,
+    "short laptop windows must compact the sidebar navigation",
+  );
+  assert.match(
+    design,
+    /#session-list\s*\{[^}]*min-height:\s*34px/s,
+    "the sidebar chat list must always keep one full row visible",
+  );
+});

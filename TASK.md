@@ -87,7 +87,18 @@ screenshots (not mobile).
 - [x] Bounded internal scroll panels for unbounded lists: sidebar chat list, overview provider list and recent activity, plugin cards, 3-column adapter catalog, raw configuration JSON.
 - [x] Plugins install forms side by side; Settings two-column layout with compact 3-column agent form; long plugin-root tag wraps instead of overlapping.
 - [x] Fixed the `#quota` hash deep link (quota tab was missing from the deep-link view list and fell back to Chat).
-- [x] Fixed the quick-connect hint glyph (mojibake `¹3` → real check mark `\2713`).
+- [x] Fixed the quick-connect hint glyph (mojibake U+00B9 + "3" → real check mark `\2713`).
 - [x] Light and dark themes re-verified at laptop size; no clipped select text (Computer access options shortened to "Full host" / "Workspace only").
 - [x] Node wiring test added for hash deep links and viewport-fit stylesheet contract (13/13 Node tests pass).
 - [x] Docs/evidence updated (`docs/one-key-providers.md`, `README.md`, `WORK.md`, `STATUS.md`, `verification/verification-one-key-providers-ui-2026-12-31.json`).
+
+## Step 11 — Second-pass complete UI audit (live gateway + Edge CDP)
+
+- [x] Re-ran the full live audit against a running gateway: 10 tabs × dark/light at 1366×768 plus 1280×720, 1536×864, 1440×900, 1366×650 and 1280×650 — 0 console errors, 0 failed requests, 0 clipped labels/tags/selects, 0 overlapping controls, 0 horizontal overflow, every tab fits.
+- [x] Fixed the model-panel count tag: a filtered list claimed `1 LIVE MODELS` with zero rows → now `NO MATCH` / `X OF Y MODELS` / singular `1 LIVE MODEL`.
+- [x] Fixed the summary strip: `READY PROVIDERS` shows `ready of total` (`7 of 16`) and `AUTO MODEL SWITCH` reflects the real list state (`On · checking live list…` / `On · N live models` / `On · live list unavailable` / `On · no live list yet`) instead of a static label.
+- [x] Fixed the quick-connect failure state: green success hints are hidden while an error is shown and restored (with the stale result cleared) when the key or provider is edited. Failure path exercised over the real network with an invalid `sk-proj-…` key (OpenAI 401, sanitized message, key not echoed, config untouched).
+- [x] Short laptop windows: at 1366×650 / 1280×650 the sidebar chat item was clipped and Overview/Free quota/Settings overflowed by 18–32 px → `@media (max-height: 700px)` compaction + `#session-list { min-height: 34px }`; all 10 tabs fit at both sizes.
+- [x] Advanced settings: provider-card picker bounded to `min(600px, 100dvh - 190px)` with internal scroll (open page height 1851 → 1385 px at 1366×768).
+- [x] Chat error flow exercised live (failed send renders the inline provider error and context bar; layout stays 708/708).
+- [x] New Node wiring test "provider model panel, summary chips and quick connect report state truthfully" (14/14 Node tests pass); docs and evidence updated; committed and pushed.

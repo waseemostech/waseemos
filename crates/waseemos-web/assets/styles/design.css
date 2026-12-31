@@ -1722,7 +1722,7 @@ nav {
   font-size: 11.5px;
 }
 #session-list {
-  min-height: 0;
+  min-height: 34px;
 }
 .session-item {
   padding: 6px 9px;
@@ -2081,5 +2081,177 @@ nav {
   [data-page="plugins"] .provider-cards {
     max-height: none;
     overflow: visible;
+  }
+}
+
+/* ---- Short laptop windows ----
+   A maximized browser on a 1366x768 screen leaves roughly 650 px of viewport
+   height after the taskbar and browser chrome. Tighten the sidebar there so
+   the chat list still shows a full row and the runtime status block stays
+   visible without scrolling. */
+@media (max-height: 700px) {
+  .sidebar {
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+  .sidebar-header {
+    margin-bottom: 6px;
+  }
+  .sidebar .new-chat {
+    min-height: 32px;
+    margin: 2px 0 6px;
+  }
+  .nav-label {
+    margin: 6px 10px 3px;
+  }
+  .nav-item {
+    padding: 5px 10px;
+  }
+  .session-history {
+    margin-top: 8px;
+  }
+  .session-tools {
+    padding-top: 5px;
+  }
+  .sidebar-bottom {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+}
+
+/* ---- Short laptop windows: compact the three tallest tabs ----
+   At a 650 px viewport height (1366x768 screen with taskbar and browser
+   chrome) Overview, Free quota and Settings still open without page scroll. */
+@media (max-height: 700px) {
+  .page-heading {
+    margin-bottom: 8px;
+  }
+  .page-heading p {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .eyebrow {
+    margin-bottom: 3px;
+  }
+
+  /* Overview */
+  [data-page="overview"] .page-heading {
+    margin-bottom: 6px;
+  }
+  [data-page="overview"] .panel {
+    padding: 9px 12px;
+  }
+  [data-page="overview"] .panel-heading {
+    margin-bottom: 6px;
+  }
+  [data-page="overview"] .core-art {
+    min-height: 40px;
+  }
+  [data-page="overview"] .brand-wordmark {
+    max-width: 120px;
+  }
+  [data-page="overview"] .core-caption {
+    margin: 2px 0 6px;
+  }
+  [data-page="overview"] .panel-description {
+    padding-top: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  [data-page="overview"] .metrics-row strong {
+    font-size: 19px;
+  }
+  [data-page="overview"] .key-values {
+    gap: 3px 12px;
+    font-size: 11.5px;
+  }
+  [data-page="overview"] .runtime-address {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  [data-page="overview"] #latency-chart {
+    height: 24px;
+  }
+  [data-page="overview"] .provider-list,
+  [data-page="overview"] .event-list {
+    max-height: 72px;
+  }
+
+  /* Free quota */
+  [data-page="quota"] .page-heading {
+    margin-bottom: 8px;
+  }
+  [data-page="quota"] .settings-grid {
+    gap: 8px;
+  }
+  [data-page="quota"] .settings-grid .panel {
+    padding: 10px 12px;
+  }
+  [data-page="quota"] .quota-table {
+    gap: 6px;
+  }
+  [data-page="quota"] .quota-row {
+    padding: 7px 10px;
+  }
+  [data-page="quota"] .quota-name {
+    font-size: 12.5px;
+  }
+  [data-page="quota"] .quota-meta {
+    font-size: 11.5px;
+  }
+  [data-page="quota"] #quota-key-form {
+    gap: 5px 10px;
+  }
+  [data-page="quota"] #quota-key-form input,
+  [data-page="quota"] #quota-key-form select {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 12.5px;
+  }
+  [data-page="quota"] #quota-key-form .form-actions {
+    margin-top: 0;
+  }
+
+  /* Settings */
+  [data-page="settings"] .page-heading {
+    margin-bottom: 8px;
+  }
+  [data-page="settings"] .settings-grid {
+    gap: 8px;
+  }
+  [data-page="settings"] .settings-grid .panel {
+    padding: 9px 12px;
+  }
+  [data-page="settings"] .config-view {
+    max-height: 70px;
+  }
+  [data-page="settings"] .agent-form {
+    gap: 5px 10px;
+  }
+  [data-page="settings"] .agent-form input,
+  [data-page="settings"] .agent-form select {
+    min-height: 31px;
+    padding: 4px 9px;
+  }
+  [data-page="settings"] .settings-grid .form-actions {
+    margin-top: 4px;
+  }
+}
+
+/* ---- AI providers: Advanced settings ----
+   The provider picker inside Advanced is an unbounded list of every preset.
+   Bound it to the viewport so opening Advanced does not stretch the page by
+   the full list height; the editor column stays fully visible next to it. */
+[data-page="providers"] #advanced-settings .provider-cards {
+  max-height: min(600px, calc(100dvh - 190px));
+  overflow-y: auto;
+  padding-right: 4px;
+}
+@media (max-width: 760px) {
+  [data-page="providers"] #advanced-settings .provider-cards {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
   }
 }

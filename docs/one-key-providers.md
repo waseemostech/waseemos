@@ -184,20 +184,27 @@ laid out to fit a 1366×768 laptop viewport without page scrolling:
 - **Title row** — `One key. Everything else is automatic.` plus the
   **＋ Custom endpoint** button that opens Advanced settings.
 - **Summary strip** — four compact chips: active model, keys configured, ready
-  providers and auto-switch state.
+  providers as `ready of total` (e.g. `7 of 16`), and auto-switch state taken
+  from the real model-list state (`On · 9 live models`, `On · checking live list…`,
+  `On · live list unavailable`, `On · no live list yet`).
 - **Quick connect** — provider selector defaulting to *Auto-detect from key*, a
   single API key field and **Connect & auto-configure** (`providers.autoconfigure`).
   A three-line hint lists what happens automatically. Success replaces the hint
   with a four-step checklist (provider detected → key verified and models fetched
-  → best/requested model selected → saved) and a result banner; failures render
-  the server's message inline in an error banner and a toast.
+  → best/requested model selected → saved) and a result banner. Failures hide
+  the green hint list (it only describes the happy path) and render the server's
+  scrubbed message inline in an error banner plus a toast; the key stays in the
+  field so it can be corrected. Editing the key or changing the provider clears
+  the stale result and restores the hints.
 - **Live models** — a single-line active-model card (model ID + `AUTO-SWITCH ON`
   / `NOT READY` pill), a filter box, **↻ Refresh list** (`providers.models`) and
   up to five live model rows with `ACTIVE` / `RECOMMENDED` badges and a
   **Use model** button that calls `providers.configure` with `model` to switch.
-  The header tag shows the live count (`9 LIVE MODELS`) and switches to
-  `5 OF 9 MODELS` while filtering. The list refreshes silently when the page
-  loads for a configured provider.
+  The header tag always matches the rows below it: `9 LIVE MODELS` (`1 LIVE MODEL`
+  singular) for an unfiltered list that fits, `5 OF 9 MODELS` when the list is
+  capped at five rows or narrowed by the filter, `NO MATCH` when the filter
+  matches nothing, and `UNAVAILABLE` / `NOT LOADED` when no live list is loaded.
+  The list refreshes silently when the page loads for a configured provider.
 - **Advanced settings** — a collapsed `<details>` holding the Codex/ChatGPT
   official-account card, the provider cards and the full manual editor (provider
   identifier, model ID, base URL, wire protocol, key env var, API key, auth
@@ -220,7 +227,7 @@ scroll inside their own bounded panel instead.
 
 | Tab | Fit treatment |
 | --- | --- |
-| Chat | Sidebar chat list shrinks (`min-height: 0`) and scrolls so the runtime status block and version stay visible; composer layout unchanged |
+| Chat | Sidebar chat list keeps at least one full row (`min-height: 34px`) and scrolls so the runtime status block and version stay visible; composer layout unchanged |
 | Overview | Compact hero (150 px wordmark), tighter metric stack, provider list and recent activity bounded to 90 px with internal scroll |
 | AI providers | Quick connect + live models grid and collapsed Advanced settings already fit exactly |
 | Free quota | Two-column vault/quota grid; opened by `#quota` deep link like every other tab |
@@ -231,8 +238,24 @@ scroll inside their own bounded panel instead.
 
 The sidebar was also compacted (nav padding 7 px, 34 px New chat button,
 30 px session selector) so the bottom status block is never clipped at
-1366×768. The quick-connect hint checkmark uses the CSS escape `¹3`
+1366×768. The quick-connect hint checkmark uses the CSS escape `\2713`
 (real `✓` glyph) instead of a mojibake character.
+
+### Short laptop windows (≤ 700 px viewport height)
+
+A maximized browser on a 1366×768 screen leaves roughly 650 px of viewport
+height after the taskbar and browser chrome. A `@media (max-height: 700px)`
+block in `styles/design.css` compacts the sidebar further (nav items 5 px
+padding, 32 px New chat, tighter section spacing, chat list `min-height: 34px`)
+and tightens the three tallest tabs — Overview (smaller hero art, 72 px
+provider/activity lists, tighter metrics), Free quota (7 px quota rows, compact
+vault form) and Settings (70 px raw configuration view, 31 px agent inputs) —
+so **all ten tabs still open without page scroll** at 1366×650 and 1280×650.
+
+Inside **Advanced settings** the provider-card picker is bounded to
+`min(600px, 100dvh - 190px)` and scrolls internally, so opening Advanced does
+not stretch the page by the full sixteen-provider list (open page height
+1851 px → 1385 px at 1366×768).
 
 ## 6. Security notes
 
@@ -261,7 +284,22 @@ The sidebar was also compacted (nav padding 7 px, 34 px New chat button,
   unknown model rejection, wrong-key rejection without config changes, empty
   key and unknown-provider errors.
 - `crates/waseemos-gateway/tests/protocol_sync.rs`: 55 live methods.
-- Node wiring tests in `scripts/tests/ui_control_wiring_test.mjs` assert the
-  Quick connect form, advanced field retention, the two RPC literals and the
-  model-switch handlers.
+- Node wiring tests in `scripts/tests/ui_control_wiring_test.mjs` (9 tests; 14
+  across the three Node suites) assert the Quick connect form, advanced field
+  retention, the two RPC literals, the model-switch handlers, the hash deep-link
+  and viewport-fit stylesheet contract, and the state-truthfulness contract
+  (model count tag, summary chip states, hints reset on error/edit, short-window
+  stylesheet rules).
+- **Second-pass live audit (2026-12-31):** re-ran the full Edge CDP audit against
+a running gateway: 10 tabs × dark/light at 1366×768 plus 1280×720, 1536×864,
+1440×900, 1366×650 and 1280×650 — 0 console errors, 0 failed requests, 0 clipped
+labels/tags/selects, 0 overlapping controls, 0 horizontal overflow, every tab
+fits. Fixed in this pass: filtered model count tag, static auto-switch chip,
+green hints left visible next to a failure, clipped sidebar chat row and
+Overview/Free quota/Settings overflow at 650 px height, unbounded provider list
+inside Advanced. The quick-connect failure path was exercised over the real
+network with a deliberately invalid `sk-proj-…` key (OpenAI 401: sanitized
+message shown inline and as toast, key not echoed, config untouched) and the
+chat error path was exercised live (inline error message, context bar, layout
+stays 708/708).
 - Evidence: `verification/verification-one-key-providers-ui-2026-12-31.json`.

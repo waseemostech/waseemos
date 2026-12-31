@@ -115,6 +115,19 @@ function renderCards() {
   );
 }
 
+function switchSummaryText() {
+  if (modelState.loading) return "On · checking live list…";
+  if (modelState.models.length)
+    return `On · ${modelState.models.length} live model${modelState.models.length === 1 ? "" : "s"}`;
+  if (modelState.error) return "On · live list unavailable";
+  return "On · no live list yet";
+}
+
+function renderSwitchSummary() {
+  const el = $("summary-switch");
+  if (el) el.textContent = switchSummaryText();
+}
+
 function renderSummary() {
   const active = catalog.model || "Not configured";
   const ready = catalog.providers.filter(
@@ -138,13 +151,13 @@ function renderSummary() {
       "div",
       { class: "summary-chip" },
       node("span", { class: "summary-chip-label" }, "READY PROVIDERS"),
-      node("strong", {}, String(ready)),
+      node("strong", {}, `${ready} of ${catalog.providers.length}`),
     ),
     node(
       "div",
       { class: "summary-chip" },
       node("span", { class: "summary-chip-label" }, "AUTO MODEL SWITCH"),
-      node("strong", {}, "On · live model list"),
+      node("strong", { id: "summary-switch" }, switchSummaryText()),
     ),
   );
 }
@@ -175,15 +188,9 @@ function renderModelList() {
   if (modelState.loading) {
     count.textContent = "LOADING…";
     count.className = "tag neutral";
-  } else if (modelState.models.length) {
-    count.textContent = `${modelState.models.length} LIVE MODELS`;
-    count.className = "tag positive";
-  } else if (modelState.error) {
-    count.textContent = "UNAVAILABLE";
-    count.className = "tag warn";
-  } else {
-    count.textContent = "NOT LOADED";
-    count.className = "tag neutral";
+  } else if (!modelState.models.length) {
+    count.textContent = modelState.error ? "UNAVAILABLE" : "NOT LOADED";
+    count.className = modelState.error ? "tag warn" : "tag neutral";
   }
   if (modelState.loading && !modelState.models.length) {
     $("model-list").replaceChildren(
@@ -211,6 +218,21 @@ function renderModelList() {
     model.toLowerCase().includes(query),
   );
   const shown = filtered.slice(0, MODEL_RENDER_LIMIT);
+  if (!modelState.loading) {
+    if (!filtered.length) {
+      count.textContent = "NO MATCH";
+      count.className = "tag neutral";
+    } else if (
+      filtered.length !== modelState.models.length ||
+      filtered.length > shown.length
+    ) {
+      count.textContent = `${shown.length} OF ${filtered.length} MODELS`;
+      count.className = "tag neutral";
+    } else {
+      count.textContent = `${filtered.length} LIVE MODEL${filtered.length === 1 ? "" : "S"}`;
+      count.className = "tag positive";
+    }
+  }
   const rows = shown.map((model) => {
     const qualified = `${provider}/${model}`;
     const isActive = qualified === catalog.model;
@@ -239,10 +261,6 @@ function renderModelList() {
       ),
     );
   });
-  if (filtered.length > shown.length) {
-    count.textContent = `${shown.length} OF ${filtered.length} MODELS`;
-    count.className = "tag neutral";
-  }
   const children = [...rows];
   if (!filtered.length) {
     children.push(
@@ -255,6 +273,7 @@ function renderModelList() {
 function renderModelPanel() {
   renderModelActive();
   renderModelList();
+  renderSwitchSummary();
 }
 
 async function refreshModels(provider, { silent = false } = {}) {
@@ -401,6 +420,14 @@ export async function loadProviders({ skipModelRefresh = false } = {}) {
 
 export function initProviders(rpc) {
   gateway = rpc;
+  const resetQuickFeedback = () => {
+    if ($("quick-connect-button").disabled) return;
+    $("quick-result").hidden = true;
+    $("quick-steps").hidden = true;
+    $("quick-hints").hidden = false;
+  };
+  $("quick-api-key").oninput = resetQuickFeedback;
+  $("quick-provider").onchange = resetQuickFeedback;
   $("quick-form").onsubmit = async (event) => {
     event.preventDefault();
     if (!gateway.ready || state.busy) {
@@ -445,6 +472,7 @@ export function initProviders(rpc) {
       box.hidden = false;
       box.className = "quick-result error";
       box.textContent = error.message;
+      $("quick-hints").hidden = true;
       toast(error.message, true);
       log("One-key connect failed: " + error.message);
     } finally {
