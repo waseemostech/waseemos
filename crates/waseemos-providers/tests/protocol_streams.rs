@@ -236,3 +236,44 @@ async fn usage_preserves_reported_cached_input_and_thinking_tokens() {
         task.abort();
     }
 }
+
+#[tokio::test]
+async fn openrouter_reasoning_deltas_are_surfaced_as_thinking() {
+    // OpenRouter streams reasoning models as `delta.reasoning` (not
+    // `reasoning_content`) alongside empty `content` chunks.
+    let wire = concat!(
+        "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning\":\"Plan: \"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning\":\"answer in one line.\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Blue sky\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+    let (url, fixture, server) = serve(wire).await;
+    let provider = waseemos_providers::OpenAiProvider::new(
+        "openrouter".into(),
+        "nvidia/nemotron-3.5-lightning:free".into(),
+    )
+    .with_base_url(url);
+    let mut stream = provider
+        .chat_stream("system", &[ChatMessage::user("why is the sky blue?")], &[])
+        .await
+        .unwrap();
+    let (mut thinking, mut text, mut done) = (String::new(), String::new(), false);
+    while let Some(chunk) = stream.next().await {
+        match chunk.unwrap() {
+            StreamChunk::ThinkingDelta(delta) => thinking.push_str(&delta),
+            StreamChunk::TextDelta(delta) => text.push_str(&delta),
+            StreamChunk::Done => done = true,
+            _ => {}
+        }
+    }
+    assert_eq!(thinking, "Plan: answer in one line.");
+    assert_eq!(text, "Blue sky");
+    assert!(done);
+    assert_eq!(
+        fixture.requests.lock().await[0].2["model"],
+        "nvidia/nemotron-3.5-lightning:free"
+    );
+    server.abort();
+}

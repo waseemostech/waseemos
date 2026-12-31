@@ -1,0 +1,180 @@
+{
+  "id": "live-providers-2026-12-31",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "Live validation on this host of (1) OpenRouter free NVIDIA reasoning model through the real WaseemOS gateway /ws with a temporary free-tier key, and (2) a local Ollama qwen3:1.7b chat model stored on the E: partition and run CPU-only. No mocks; every latency, token and reply figure comes from the real gateway, OpenRouter or Ollama responses recorded on this machine.",
+  "environment": {
+    "os": "Windows (Git Bash shell)",
+    "cpu": "Intel Core i5-7200U (2 cores / 4 threads)",
+    "ram": "15.4 GB (about 6.4-7.5 GiB available during runs)",
+    "gpu": "Intel HD Graphics 620 iGPU; Ollama 0.40.26 logs 'dropping integrated GPU' unless OLLAMA_IGPU_ENABLE=1, so inference is CPU-only",
+    "ollama": "0.40.26 installed to E:\\Ollama; OLLAMA_MODELS=E:\\OllamaModels (user environment); server on 127.0.0.1:11434",
+    "disk_after_install": "E: 4.2 GB free (94% used) after installing Ollama and downloading qwen3:1.7b; C: 6.3 GB free; D: 7.9 GB free",
+    "gateway": "target/debug/waseemos.exe gateway --port <temp port> with WASEEMOS_HOME pointing at a scratch data dir under target/ollama-test/; auth.mode none on loopback; OpenRouter key supplied only through the OPENROUTER_API_KEY environment variable and never written to disk"
+  },
+  "openrouter_nvidia_free": {
+    "key_check": {
+      "endpoint": "GET https://openrouter.ai/api/v1/key",
+      "is_free_tier": true,
+      "limit_usd": 50,
+      "limit_remaining_usd": 50,
+      "usage_usd": 0,
+      "expires_at": "2027-01-07T13:33:00.012Z",
+      "free_model_daily_requests_before": { "used": 28, "limit": 50, "remaining": 22 },
+      "free_model_daily_requests_after": { "used": 40, "limit": 50, "remaining": 10 },
+      "data_policy_note": "free_model_training_disabled: false (OpenRouter may train on free-model prompts for this key)"
+    },
+    "catalog": {
+      "source": "GET https://openrouter.ai/api/v1/models (488 models)",
+      "free_nvidia_models": [
+        "nvidia/nemotron-3.5-lightning:free (text -> text, ctx 1,000,000, max completion 65,536, tools)",
+        "nvidia/nemotron-3.5-super-vl:free (text/image/video -> text, ctx 1,000,000, max completion 131,072, tools)",
+        "nvidia/nemotron-3-ultra-550b-a55b:free (text -> text, ctx 1,000,000, max completion 65,536, tools, reasoning_effort)",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free (text/image/audio/video -> text, ctx 256,000, max completion 65,536)"
+      ],
+      "paid_nvidia_models_also_listed": [
+        "nvidia/nemotron-3-super-120b-a12b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-lightning",
+        "nvidia/nemotron-3.5-super-vl",
+        "nvidia/switchyard"
+      ]
+    },
+    "direct_api": {
+      "first_candidate": "nvidia/nemotron-3.5-lightning:free",
+      "result": "HTTP 200, 2259 ms, provider Nvidia; content empty because the 160-token budget was fully spent on reasoning_tokens",
+      "raw_sse_inspection": {
+        "chunks": 306,
+        "delta_keys": { "content": 306, "role": 306, "reasoning": 285, "reasoning_details": 284 },
+        "first_reasoning_ms": 1373,
+        "first_content_ms": 10612,
+        "reasoning_chars": 2185,
+        "content_chars": 163,
+        "usage": { "prompt_tokens": 50, "completion_tokens": 738, "reasoning_tokens": 679, "cost": 0 },
+        "finish_reason": "stop",
+        "conclusion": "OpenRouter streams reasoning text in delta.reasoning (with empty delta.content chunks) and only then the answer in delta.content; the adapter previously read only delta.reasoning_content, so agent.thinking was never emitted for these models"
+      }
+    },
+    "gateway_runs": {
+      "config": {
+        "agent.model": "openrouter/nvidia/nemotron-3.5-lightning:free",
+        "providers.openrouter": {
+          "base_url": "https://openrouter.ai/api/v1",
+          "api_format": "openai-compatible",
+          "api_key_env": "OPENROUTER_API_KEY"
+        }
+      },
+      "providers_list": {
+        "openrouter": { "base_url": "https://openrouter.ai/api/v1", "api_format": "openai-compatible", "api_key_env": "OPENROUTER_API_KEY", "auth_required": true, "key_configured": true, "selected": true }
+      },
+      "providers_models": {
+        "source": "live",
+        "count": 440,
+        "ms": 3176,
+        "nvidia_free_in_list": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "nvidia/nemotron-3.5-lightning:free",
+          "nvidia/nemotron-3.5-super-vl:free",
+          "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        ],
+        "recommended": "anthropic/claude-opus-4.1",
+        "note": "the ranker's global default for OpenRouter is a paid model; the free NVIDIA model was pinned explicitly through agent.model"
+      },
+      "run_1_before_fix": {
+        "turn1_urdu": { "total_ms": 10792, "ttft_ms": 9949, "thinking_events": 0, "deltas": 15, "reply": "mixed-script Urdu/Bengali/Korean/Japanese/Hindi answer (model quality defect, not a transport defect)" },
+        "turn2_memory": { "total_ms": 1323, "ttft_ms": 1276, "thinking_events": 0, "reply": "Mera naam Waseem hai." },
+        "turn3_english": { "total_ms": 7326, "ttft_ms": 7022, "thinking_events": 0, "reply": "Sunlight contains all colors of the visible spectrum. When it enters Earth's atmosphere, shorter blue wavelengths scatter more easily than other colors, making the sky appear blue to our eyes." },
+        "observation": "replies arrived but agent.thinking never fired: the 7-10 s reasoning phase was invisible"
+      },
+      "run_2_after_reasoning_delta_fix": {
+        "turn1_urdu": {
+          "error": "AGENT_FAILED: provider error: openrouter: API error (402 Payment Required) - 'This request requires more credits, or fewer max_tokens. You requested up to 8192 tokens, but can only afford 1600'",
+          "total_ms": 84853,
+          "root_cause": "the primary free model failed transiently, then fallback_models returned openai/gpt-5-nano and openai/gpt-5.4-nano (paid) after the free super-vl fallback; on a zero-credit free key each paid fallback returned 402 and the last 402 masked the real free-model error"
+        },
+        "turn2_memory": { "total_ms": 3398, "ttft_ms": 3386, "first_thinking_ms": 1233, "thinking_events": 78, "thinking_chars": 750, "reply": "Mera naam Waseem hai." },
+        "turn3_english": { "total_ms": 1974, "ttft_ms": 1618, "first_thinking_ms": 886, "thinking_events": 18, "thinking_chars": 182, "reply": "Sunlight contains all colors of the rainbow. When it passes through Earth's atmosphere, shorter-wavelength blue light scatters in all directions more than other colors, making the sky appear blue to us." }
+      },
+      "run_3_final_after_free_tier_fallback_filter": {
+        "turn1_urdu": { "total_ms": 6014, "first_thinking_ms": 2291, "ttft_ms": 5770, "thinking_events": 134, "thinking_chars": 1192, "deltas": 14, "reply": "Main WaseemOS ہوں، Individual assistant. Chal raha hoon openrouter/NVIDIA ke Nemotron-3.5-lightning model par." },
+        "turn2_memory": { "total_ms": 1112, "first_thinking_ms": 885, "ttft_ms": 1106, "thinking_events": 6, "thinking_chars": 62, "deltas": 4, "reply": "Mera naam Waseem hai." },
+        "turn3_english": { "total_ms": 1820, "first_thinking_ms": 1053, "ttft_ms": 1314, "thinking_events": 9, "thinking_chars": 102, "deltas": 15, "reply": "Sunlight reaches Earth's atmosphere and collides with gas molecules; shorter-wavelength blue light scatters in all directions more than other colors, making the sky appear blue." }
+      },
+      "run_4_reasoning_disabled_variant": {
+        "config_delta": "providers.openrouter.request_options = {\"reasoning\": {\"enabled\": false}}",
+        "total_ms": 14028,
+        "ttft_ms": 1760,
+        "thinking_events": 0,
+        "reply": "Salam! Tum mujhe WaseemOS karo sakty hain, aur main NVIDIA ke shodhkartoun ke zariye bana hua ek language model hoon.",
+        "note": "no thinking phase and an earlier first token (1.76 s vs 5.77 s), but this free model's Roman-Urdu output mixes scripts; English answers are clean in both modes"
+      }
+    },
+    "quality_notes": [
+      "The model is usable for chat: English answers are accurate and concise, name recall inside a session works (turn2).",
+      "Roman-Urdu answers sometimes mix scripts (Urdu/Bengali/Korean/Devanagari characters) - a model quality limitation of nemotron-3.5-lightning:free, not a gateway defect.",
+      "Free-tier key: 50 free-model requests per day; 40 used / 10 remaining after all runs above; paid fallbacks are no longer attempted for a free primary model."
+    ]
+  },
+  "local_ollama_qwen3_1_7b": {
+    "install": {
+      "ollama_version": "0.40.26",
+      "install_dir": "E:\\Ollama (silent Inno Setup install, /DIR=E:\\Ollama)",
+      "models_dir": "E:\\OllamaModels (OLLAMA_MODELS user environment variable)",
+      "model": "qwen3:1.7b",
+      "download": "ollama pull qwen3:1.7b resumed from a 1,359,279,776-byte partial blob after an earlier interrupted pull; finished with 'verifying sha256 digest / writing manifest / success' (exit 0)",
+      "disk_size": "1.4 GB",
+      "ollama_list": ["qwen3:1.7b (1.4 GB)", "fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:4b (3.4 GB, pre-existing)"]
+    },
+    "direct_benchmark": {
+      "script": "target/ollama-test/bench.mjs (POST /api/chat, stream, think=false, num_ctx=2048, num_predict=512, temperature 0.7)",
+      "turns": [
+        { "label": "cold_urdu_short", "ttft_ms": 4231, "total_ms": 6673, "load_ms": 2631, "prompt_tokens": 65, "prompt_tok_s": 47.6, "eval_tokens": 27, "gen_tok_s": 10.5, "done_reason": "stop" },
+        { "label": "warm_english_short", "ttft_ms": 801, "total_ms": 6214, "load_ms": 6, "prompt_tokens": 29, "prompt_tok_s": 39.2, "eval_tokens": 56, "gen_tok_s": 10.3, "done_reason": "stop" },
+        { "label": "warm_english_creative", "ttft_ms": 870, "total_ms": 2433, "load_ms": 46, "prompt_tokens": 27, "prompt_tok_s": 43.3, "eval_tokens": 19, "gen_tok_s": 11.1, "done_reason": "stop" }
+      ],
+      "summary": "cold model load about 2.6 s; warm first token about 0.8 s; generation 10.3-11.1 tokens/s on the 2-core i5-7200U (CPU only)"
+    },
+    "gateway_run": {
+      "config": {
+        "agent.model": "ollama/qwen3:1.7b",
+        "providers.ollama": { "base_url": "http://127.0.0.1:11434", "request_options": { "think": false, "options": { "num_ctx": 2048, "num_predict": 256 } } }
+      },
+      "providers_models": { "source": "live", "count": 2, "recommended": "qwen3:1.7b", "models": ["qwen3:1.7b", "fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:4b"] },
+      "turns": [
+        { "turn": 1, "total_ms": 30183, "ttft_ms": 21793, "deltas": 63, "reply": "I am a large language model developed by Alibaba Cloud, and I am currently running on the Alibaba Cloud's computing infrastructure. I am not a physical entity and do not have a specific model name. I am designed to assist with a wide range of tasks, including answering questions, providing information, and performing various operations." },
+        { "turn": 2, "total_ms": 22749, "ttft_ms": 22185, "deltas": 4, "reply": "Waseem." },
+        { "turn": 3, "total_ms": 32845, "ttft_ms": 22765, "deltas": 70, "reply": "The sky appears blue because of how sunlight interacts with the Earth's atmosphere. Sunlight contains a spectrum of colors, and when it enters the atmosphere, shorter wavelengths of light (blue and violet) are scattered in all directions by molecules and small particles in the air. This scattering, called Rayleigh scattering, makes the sky appear blue to our eyes." }
+      ],
+      "context_report": { "capacity_tokens": 32768, "estimated_system_tokens": 1544, "estimated_history_tokens": { "turn1": 43, "turn2": 208, "turn3": 273 } },
+      "observation": "end-to-end chat works through the real gateway, but each turn costs 22-33 s on this CPU because the WaseemOS system prompt is about 1,550 tokens and prompt processing runs at about 40 tokens/s; direct chat with short prompts is much faster (0.8 s warm first token)"
+    }
+  },
+  "defects_fixed": [
+    {
+      "file": "crates/waseemos-providers/src/openai.rs",
+      "change": "Chat Completions streaming now reads delta.reasoning as well as delta.reasoning_content (empty strings ignored, fields never concatenated) and emits StreamChunk::ThinkingDelta, so OpenRouter/NVIDIA-style reasoning streams surface agent.thinking instead of a silent 7-10 s wait",
+      "test": "crates/waseemos-providers/tests/protocol_streams.rs::openrouter_reasoning_deltas_are_surfaced_as_thinking"
+    },
+    {
+      "file": "crates/waseemos-providers/src/quota/router.rs",
+      "change": "QuotaRouter::fallback_models filters fallback candidates to free-tier models (:free / -free) when the active model is itself a free-tier model, so a free key never fails over into paid models and cannot end in a misleading 402 'requires more credits'",
+      "test": "crates/waseemos-providers/tests/provider_discovery.rs::free_tier_models_only_fail_over_to_free_tier_models"
+    }
+  ],
+  "gates_after_changes": {
+    "cargo_fmt_check": "exit 0",
+    "cargo_clippy_workspace_all_targets_all_features_locked": "exit 0, 0 warnings",
+    "cargo_test_workspace_all_targets_locked": "exit 0: 68 suites, 430 passed / 0 failed / 7 ignored (428 + the 2 new tests)",
+    "verify_docs_py": "exit 0: 34 files, 126 relative links, 55 live WS methods, 40 evidence JSONs",
+    "check_deps_py": "exit 0: 0 unused dependency findings",
+    "python_unittest": "18/18 OK",
+    "node_tests": "14/14 pass"
+  },
+  "not_verified": [    "No browser session was driven against the OpenRouter model; the Web UI's agent.thinking indicator was verified at the protocol level (agent.thinking notifications) and by existing Node wiring tests, not by a live Edge CDP run with OpenRouter.",
+    "No tool-calling turn was exercised with the free NVIDIA model.",
+    "The other three free NVIDIA models (super-vl, ultra-550b, nano-omni) were not called individually; only nemotron-3.5-lightning:free was exercised end to end.",
+    "qwen3:1.7b was not tested with thinking enabled, tool calls or long conversations; num_ctx 2048 and the 1,550-token system prompt leave little room for long chats through the gateway.",
+    "No GPU inference was tested: Ollama 0.40.26 dropped the Intel HD 620 iGPU on this machine."
+  ],
+  "cleanup": "Scratch gateway homes and scripts live under target/ollama-test/ (gitignored) and are not part of the repository; the OpenRouter key was only ever passed through the OPENROUTER_API_KEY environment variable."
+}

@@ -145,8 +145,13 @@ Both RPCs are live over `/ws` (`Method::ProvidersModels`,
   rename, parent directories created) when the router was built with
   `with_catalog(path)`; `cached_models(provider)` reads it back and
   `fallback_models(provider, exclude, limit)` returns up to `limit` qualified
-  `provider/model` candidates other than the active model. The runtime builds
-  the router with `<data_dir>/model-catalog.json`.
+  `provider/model` candidates other than the active model. **Free-tier models
+  fail over only to free-tier models:** when the excluded (active) model is a
+  provider-listed free model (`:free` on OpenRouter, `-free` on Together),
+  `fallback_models` keeps only other free-tier models of that provider. A
+  free key therefore never wanders into paid models, which would only fail with
+  a misleading `402 requires more credits` and hide the real free-model error.
+  The runtime builds the router with `<data_dir>/model-catalog.json`.
 - **Routed provider (`waseemos_providers::create_routed_provider`):** builds the
   primary provider (which must succeed) plus up to three distinct same-provider
   fallbacks from the cache whose construction succeeds (at most four candidates

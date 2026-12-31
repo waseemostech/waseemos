@@ -102,3 +102,12 @@ screenshots (not mobile).
 - [x] Advanced settings: provider-card picker bounded to `min(600px, 100dvh - 190px)` with internal scroll (open page height 1851 → 1385 px at 1366×768).
 - [x] Chat error flow exercised live (failed send renders the inline provider error and context bar; layout stays 708/708).
 - [x] New Node wiring test "provider model panel, summary chips and quick connect report state truthfully" (14/14 Node tests pass); docs and evidence updated; committed and pushed.
+
+## Step 12 — Live provider checks: OpenRouter free NVIDIA model + local qwen3:1.7b (2026-12-31)
+
+- [x] Ran `nvidia/nemotron-3.5-lightning:free` on OpenRouter through the real gateway `/ws` with a temporary free-tier key (passed only via `OPENROUTER_API_KEY`, never written to disk): `providers.list` shows the `openrouter` provider configured, `providers.models` returns 440 live models (4 free NVIDIA), three `agent.send` turns answered (intro, in-session name recall, English question).
+- [x] Fixed Chat Completions reasoning streams: `delta.reasoning` (OpenRouter/NVIDIA style) is now emitted as `ThinkingDelta` → `agent.thinking` like `delta.reasoning_content`; test `openrouter_reasoning_deltas_are_surfaced_as_thinking`.
+- [x] Fixed free-tier failover: a `:free`/`-free` primary model now only falls back to other free-tier models (`QuotaRouter::fallback_models`), so a zero-credit key no longer ends in a misleading paid-model `402 requires more credits`; test `free_tier_models_only_fail_over_to_free_tier_models`.
+- [x] Verified `reasoning: {enabled: false}` via `request_options` gives an earlier first token (1.76 s vs 5.77 s) with no thinking phase.
+- [x] Installed Ollama 0.40.26 to `E:\Ollama` (`OLLAMA_MODELS=E:\OllamaModels`), completed `ollama pull qwen3:1.7b` (1.4 GB), benchmarked direct chat (about 10.3-11.1 tokens/s on the 2-core i5-7200U, cold load 2.6 s, warm first token 0.8 s) and three gateway `/ws` turns (22-33 s per turn because the 1,550-token system prompt is processed at about 40 tokens/s).
+- [x] Evidence: `verification/verification-live-providers-2026-12-31.json`; docs `docs/providers.md`, `docs/one-key-providers.md`, `STATUS.md`, `WORK.md` updated.

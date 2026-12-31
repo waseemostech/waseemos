@@ -40,6 +40,12 @@ fn now_secs() -> u64 {
         .as_secs()
 }
 
+/// Provider-listed free-tier model IDs: OpenRouter `:free`, Together `-free`.
+fn is_free_tier_model(id: &str) -> bool {
+    let lower = id.to_ascii_lowercase();
+    lower.ends_with(":free") || lower.ends_with("-free")
+}
+
 impl QuotaRouter {
     pub fn new(vault: Vault) -> Result<Self, WaseemError> {
         Ok(Self {
@@ -108,7 +114,11 @@ impl QuotaRouter {
     }
 
     /// Up to `limit` fallback models for `provider`, excluding `exclude`.
+    /// When `exclude` is a free-tier model (`:free` / `-free`), only other
+    /// free-tier models are returned: failing over a free model to a paid one
+    /// on a free-tier key only produces a misleading 402 "requires credits".
     pub fn fallback_models(&self, provider: &str, exclude: &str, limit: usize) -> Vec<ModelId> {
+        let free_only = is_free_tier_model(exclude);
         let catalog = self
             .models
             .lock()
@@ -119,6 +129,7 @@ impl QuotaRouter {
                 models
                     .iter()
                     .filter(|model| model.as_str() != exclude)
+                    .filter(|model| !free_only || is_free_tier_model(model))
                     .take(limit)
                     .map(|model| ModelId::new(provider, model.clone()))
                     .collect()

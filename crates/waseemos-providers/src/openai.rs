@@ -157,7 +157,7 @@ impl AiProvider for OpenAiProvider {
                     let delta=&choice["delta"];
                     if let Some(text)=delta["content"].as_str().filter(|s|!s.is_empty()) { yield StreamChunk::TextDelta(text.into()); }
                     if let Some(text)=delta["refusal"].as_str().filter(|s|!s.is_empty()) { yield StreamChunk::TextDelta(text.into()); }
-                    if let Some(text)=delta["reasoning_content"].as_str() { yield StreamChunk::ThinkingDelta(text.into()); }
+                    if let Some(text)=delta["reasoning_content"].as_str().or_else(||delta["reasoning"].as_str()).filter(|s|!s.is_empty()) { yield StreamChunk::ThinkingDelta(text.into()); }
                     if let Some(deltas)=delta["tool_calls"].as_array() {
                         for delta in deltas {
                             let index=delta["index"].as_u64().ok_or_else(||WaseemError::Provider{provider:provider_name.clone(),message:"Tool delta missing index".into()})?;

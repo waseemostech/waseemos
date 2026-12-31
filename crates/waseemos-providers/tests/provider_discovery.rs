@@ -322,3 +322,39 @@ fn router_caches_models_and_persists_the_catalog() {
         "llama-3.3-70b-versatile"
     );
 }
+
+#[test]
+fn free_tier_models_only_fail_over_to_free_tier_models() {
+    let router = QuotaRouter::new(Vault::ephemeral()).unwrap();
+    router.cache_models(
+        "openrouter",
+        &[
+            "anthropic/claude-opus-4.1".to_string(),
+            "nvidia/nemotron-3.5-lightning:free".to_string(),
+            "nvidia/nemotron-3.5-super-vl:free".to_string(),
+            "openai/gpt-5-nano".to_string(),
+            "openai/gpt-5.4-nano".to_string(),
+            "nvidia/nemotron-3-ultra-550b-a55b:free".to_string(),
+            "meta-llama/llama-3.3-70b-instruct:free".to_string(),
+        ],
+    );
+    let free = router.fallback_models("openrouter", "nvidia/nemotron-3.5-lightning:free", 3);
+    assert_eq!(
+        free.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        vec![
+            "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+            "openrouter/meta-llama/llama-3.3-70b-instruct:free",
+        ]
+    );
+    // A paid primary keeps the ranked order of every other model.
+    let paid = router.fallback_models("openrouter", "anthropic/claude-opus-4.1", 3);
+    assert_eq!(
+        paid.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        vec![
+            "openrouter/nvidia/nemotron-3.5-lightning:free",
+            "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "openrouter/openai/gpt-5-nano",
+        ]
+    );
+}
