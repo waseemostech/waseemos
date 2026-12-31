@@ -75,7 +75,16 @@ pub fn validate_config(config: &WaseemosConfig) -> Result<(), Vec<WaseemError>> 
         });
     }
     for (index, candidate) in config.router.candidates.iter().enumerate() {
-        if waseemos_types::model::ModelId::parse(candidate).is_none() {
+        if let Some(parsed) = waseemos_types::model::ModelId::parse(candidate) {
+            if waseemos_types::model::looks_like_api_key(&parsed.model) {
+                errors.push(WaseemError::ConfigValidation {
+                    field: format!("router.candidates[{index}]"),
+                    message: format!(
+                        "Model {candidate:?} looks like an API key; paste keys into providers.<name>.api_key"
+                    ),
+                });
+            }
+        } else {
             errors.push(WaseemError::ConfigValidation {
                 field: format!("router.candidates[{index}]"),
                 message: format!("Expected a qualified 'provider/model' ID, got {candidate:?}"),
@@ -83,11 +92,46 @@ pub fn validate_config(config: &WaseemosConfig) -> Result<(), Vec<WaseemError>> 
         }
     }
     if let Some(fallback) = &config.router.fallback {
-        if waseemos_types::model::ModelId::parse(fallback).is_none() {
+        if let Some(parsed) = waseemos_types::model::ModelId::parse(fallback) {
+            if waseemos_types::model::looks_like_api_key(&parsed.model) {
+                errors.push(WaseemError::ConfigValidation {
+                    field: "router.fallback".into(),
+                    message: format!(
+                        "Model {fallback:?} looks like an API key; paste keys into providers.<name>.api_key"
+                    ),
+                });
+            }
+        } else {
             errors.push(WaseemError::ConfigValidation {
                 field: "router.fallback".into(),
                 message: format!("Expected a qualified 'provider/model' ID, got {fallback:?}"),
             });
+        }
+    }
+    for (name, provider) in &config.providers {
+        if let Some(env) = provider.api_key_env.as_deref() {
+            let env = env.trim();
+            if !env.is_empty() && !waseemos_types::model::is_env_var_name(env) {
+                errors.push(WaseemError::ConfigValidation {
+                    field: format!("providers.{name}.api_key_env"),
+                    message: if waseemos_types::model::looks_like_api_key(env) {
+                        "api_key_env contains an API key; paste the key into api_key and keep an environment variable name here".into()
+                    } else {
+                        "api_key_env must be an environment variable name such as OPENAI_API_KEY (letters, digits and '_', not starting with a digit)".into()
+                    },
+                });
+            }
+        }
+        if let Some(key) = provider.api_key.as_deref() {
+            let trimmed = key.trim();
+            if trimmed.len() > 4096 || trimmed.chars().any(char::is_whitespace) {
+                errors.push(WaseemError::ConfigValidation {
+                    field: format!("providers.{name}.api_key"),
+                    message:
+                        "api_key must be a single line of at most 4096 characters without spaces"
+                            .into(),
+                });
+            }
         }
     }
 
@@ -120,14 +164,26 @@ pub fn validate_config(config: &WaseemosConfig) -> Result<(), Vec<WaseemError>> 
         .model_aliases
         .get(&config.agent.model)
         .unwrap_or(&config.agent.model);
-    if waseemos_types::model::ModelId::parse(selected).is_none() {
+    if let Some(parsed) = waseemos_types::model::ModelId::parse(selected) {
+        if waseemos_types::model::looks_like_api_key(&parsed.model) {
+            errors.push(WaseemError::ConfigValidation {
+                field: "agent.model".into(),
+                message: "agent.model looks like an API key; paste keys into providers.<name>.api_key and select a real model".into(),
+            });
+        }
+    } else {
         errors.push(WaseemError::ConfigValidation {
             field: "agent.model".into(),
             message: "Model must use provider/model syntax or a configured alias".into(),
         });
     }
     for (alias, target) in &config.agents.model_aliases {
-        if alias.trim().is_empty() || waseemos_types::model::ModelId::parse(target).is_none() {
+        let key_shaped = waseemos_types::model::ModelId::parse(target)
+            .is_some_and(|parsed| waseemos_types::model::looks_like_api_key(&parsed.model));
+        if alias.trim().is_empty()
+            || waseemos_types::model::ModelId::parse(target).is_none()
+            || key_shaped
+        {
             errors.push(WaseemError::ConfigValidation {
                 field: "agents.model_aliases".into(),
                 message: format!("Alias {alias:?} must select a valid provider/model"),
@@ -312,6 +368,54 @@ mod tests {
         assert!(errors
             .iter()
             .any(|e| e.to_string().contains("provider/model")));
+    }
+
+    #[test]
+    fn rejects_api_keys_pasted_into_model_or_env_fields() {
+        let mut config = WaseemosConfig::default();
+        config.agent.model = "openrouter/sk-or-v1-0123456789abcdef".into();
+        let errors = validate_config(&config).unwrap_err();
+        assert!(errors.iter().any(|error| error
+            .to_string()
+            .contains("agent.model looks like an API key")));
+
+        let mut config = WaseemosConfig::default();
+        config.providers.insert(
+            "openai".into(),
+            crate::schema::ProviderConfig {
+                api_key_env: Some("gsk_abcdef123456".into()),
+                ..Default::default()
+            },
+        );
+        let errors = validate_config(&config).unwrap_err();
+        assert!(errors
+            .iter()
+            .any(|error| error.to_string().contains("providers.openai.api_key_env")));
+
+        let mut config = WaseemosConfig::default();
+        config.providers.insert(
+            "openai".into(),
+            crate::schema::ProviderConfig {
+                api_key_env: Some("not an env name".into()),
+                ..Default::default()
+            },
+        );
+        assert!(validate_config(&config).is_err());
+
+        let mut config = WaseemosConfig::default();
+        config.providers.insert(
+            "groq".into(),
+            crate::schema::ProviderConfig {
+                api_key: Some("gsk_abcdef123456".into()),
+                api_key_env: Some("GROQ_API_KEY".into()),
+                ..Default::default()
+            },
+        );
+        assert!(validate_config(&config).is_ok());
+
+        let mut config = WaseemosConfig::default();
+        config.router.candidates = vec!["openrouter/sk-or-v1-0123456789abcdef".into()];
+        assert!(validate_config(&config).is_err());
     }
 
     #[test]

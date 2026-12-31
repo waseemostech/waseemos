@@ -481,20 +481,21 @@ pub async fn create_routed_provider(
 /// upstream outage, transport failure). Authentication failures are excluded.
 pub fn is_model_failover_error(error: &WaseemError) -> bool {
     let text = error.to_string().to_ascii_lowercase();
-    if [
-        "api error (429)",
-        "api error (402)",
-        "api error (404)",
-        "api error (400)",
-        "api error (500)",
-        "api error (502)",
-        "api error (503)",
-        "api error (504)",
-        "api error (529)",
-    ]
-    .iter()
-    .any(|marker| text.contains(marker))
-    {
+    // Providers format HTTP failures as `API error (<code> <reason phrase>): …`
+    // (for example `API error (402 Payment Required): …`), so the code is
+    // matched up to the following space or closing parenthesis.
+    let status_codes = [
+        "400", "402", "404", "429", "500", "502", "503", "504", "529",
+    ];
+    if status_codes.iter().any(|code| {
+        let marker = format!("api error ({code}");
+        text.match_indices(&marker).any(|(start, _)| {
+            matches!(
+                text.as_bytes().get(start + marker.len()),
+                None | Some(b' ') | Some(b')')
+            )
+        })
+    }) {
         return true;
     }
     [
@@ -547,7 +548,9 @@ impl AiProvider for FailoverProvider {
         WaseemError,
     > {
         let start = self.active_index().min(self.providers.len() - 1);
+        let mut tried = 0usize;
         for index in start..self.providers.len() {
+            tried += 1;
             match self.providers[index]
                 .chat_stream(system_prompt, messages, tools)
                 .await
@@ -565,6 +568,15 @@ impl AiProvider for FailoverProvider {
                     let can_retry =
                         index + 1 < self.providers.len() && is_model_failover_error(&error);
                     if !can_retry {
+                        // Every candidate of a multi-model route was tried and
+                        // each failed with a retryable error: report the route
+                        // failure instead of the last model's raw error.
+                        if tried > 1 && is_model_failover_error(&error) {
+                            return Err(WaseemError::Provider {
+                                provider: self.providers[start].provider_name().to_owned(),
+                                message: "no model candidate could serve the request".into(),
+                            });
+                        }
                         return Err(error);
                     }
                 }
@@ -686,6 +698,37 @@ mod tests {
         assert!(create_provider(&config, &ModelId::new("unknown", "model"))
             .await
             .is_err());
+    }
+
+    #[test]
+    fn failover_errors_match_http_status_with_reason_phrase() {
+        let provider_error = |message: &str| WaseemError::Provider {
+            provider: "openrouter".into(),
+            message: message.into(),
+        };
+        // Real reqwest/hyper status Display form: `API error (402 Payment Required): …`.
+        assert!(is_model_failover_error(&provider_error(
+            "API error (402 Payment Required): {\"error\":{\"message\":\"This request requires more credits\"}}"
+        )));
+        assert!(is_model_failover_error(&provider_error(
+            "API error (429 Too Many Requests): {\"error\":{\"message\":\"slow down\"}}"
+        )));
+        assert!(is_model_failover_error(&provider_error(
+            "API error (503 Service Unavailable): {}"
+        )));
+        assert!(!is_model_failover_error(&provider_error(
+            "API error (401 Unauthorized): {\"error\":{\"message\":\"bad key\"}}"
+        )));
+        assert!(!is_model_failover_error(&provider_error(
+            "API error (403 Forbidden): {\"error\":{\"message\":\"forbidden\"}}"
+        )));
+        // A code that merely starts with a failover code must not match.
+        assert!(!is_model_failover_error(&provider_error(
+            "API error (4001 Something): {}"
+        )));
+        assert!(!is_model_failover_error(&provider_error(
+            "invalid JSON body"
+        )));
     }
 
     #[tokio::test]

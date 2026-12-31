@@ -19,6 +19,7 @@ This directory holds the repository's JSON evidence. Historical records remain e
 - [One-key provider onboarding, automatic model failover and laptop-viewport Web UI fit](verification-one-key-providers-ui-2026-12-31.json)
 - [Real local external-acceptance sub-gates (W-P2-06)](verification-live-subgates-2026-12-31.json)
 - [Live provider checks: OpenRouter free NVIDIA reasoning model through the gateway and local Ollama qwen3:1.7b on the E: partition](verification-live-providers-2026-12-31.json)
+- [Key auto-repair, truthful key status, real failover and one-click bundled plugins](verification-key-auto-repair-plugins-2026-12-31.json)
 - [Documentation and source consistency verification](verification-docs-sync-2026-12-27.json)
 
 ## Workspace and release

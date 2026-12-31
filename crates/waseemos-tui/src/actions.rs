@@ -327,7 +327,7 @@ impl Context {
                     self.config.read().await.clone(),
                     None,
                 )
-                .provider_catalog()
+                .provider_catalog(None)
                 .await
             }
         };

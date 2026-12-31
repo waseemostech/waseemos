@@ -38,6 +38,9 @@ async fn quota_rpc_stores_encrypted_keys_and_lists_live_catalog() {
         .any(|item| item["provider"] == "openrouter" && item["free_tier_available"] == true));
     assert_eq!(listed["keys"].as_array().unwrap().len(), 0);
     assert_eq!(listed["router_enabled"], false);
+    // The explicit passphrase from the environment wins: no local passphrase
+    // file is generated for this vault.
+    assert_eq!(listed["vault_mode"], "env_passphrase");
 
     let secret = "gsk_CANARY_QUOTA_RPC_778899";
     let saved = client
@@ -48,11 +51,17 @@ async fn quota_rpc_stores_encrypted_keys_and_lists_live_catalog() {
     assert_eq!(saved["provider"], "groq");
     assert!(!saved.to_string().contains(secret));
 
-    let vault_path = home.join("free-tier-vault.json");
+    // The gateway stores its vault in the data directory it was started with.
+    let data_dir = dir.path().join("data");
+    let vault_path = data_dir.join("free-tier-vault.json");
     let raw_vault = std::fs::read_to_string(&vault_path).unwrap();
     assert!(
         !raw_vault.contains(secret),
         "vault must encrypt key material"
+    );
+    assert!(
+        !data_dir.join("vault.passphrase").exists(),
+        "an explicit environment passphrase must not create a local passphrase file"
     );
 
     let listed = client.request("quota.list", json!({})).await.unwrap();

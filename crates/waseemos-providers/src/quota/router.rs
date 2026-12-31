@@ -117,6 +117,9 @@ impl QuotaRouter {
     /// When `exclude` is a free-tier model (`:free` / `-free`), only other
     /// free-tier models are returned: failing over a free model to a paid one
     /// on a free-tier key only produces a misleading 402 "requires credits".
+    /// When `exclude` is a paid model, free-tier models are tried first and
+    /// the remaining ranked models after them, so a paid model that fails with
+    /// 402 on a low-balance key still falls back to a model that runs.
     pub fn fallback_models(&self, provider: &str, exclude: &str, limit: usize) -> Vec<ModelId> {
         let free_only = is_free_tier_model(exclude);
         let catalog = self
@@ -126,10 +129,16 @@ impl QuotaRouter {
         catalog
             .get(provider)
             .map(|models| {
-                models
-                    .iter()
-                    .filter(|model| model.as_str() != exclude)
-                    .filter(|model| !free_only || is_free_tier_model(model))
+                let others = models.iter().filter(|model| model.as_str() != exclude);
+                let (free, paid): (Vec<&String>, Vec<&String>) =
+                    others.partition(|model| is_free_tier_model(model));
+                let ordered = if free_only {
+                    free
+                } else {
+                    free.into_iter().chain(paid).collect()
+                };
+                ordered
+                    .into_iter()
                     .take(limit)
                     .map(|model| ModelId::new(provider, model.clone()))
                     .collect()
@@ -184,29 +193,67 @@ impl QuotaRouter {
             .map(str::to_owned)
     }
 
-    fn resolve_key(&self, config: &WaseemosConfig, provider: &str) -> Option<String> {
-        if let Some(key) = config
-            .providers
-            .get(provider)
-            .and_then(|entry| entry.api_key.as_deref())
-            .filter(|key| !key.trim().is_empty())
-        {
-            return Some(key.to_owned());
+    /// Provider names that refer to the same credential (the quota catalog
+    /// calls Google "gemini" while the provider preset is "google").
+    fn key_aliases(provider: &str) -> Vec<&str> {
+        match provider {
+            "gemini" | "google" => vec!["google", "gemini"],
+            other => vec![other],
         }
-        let env_name = PROBE_CATALOG
+    }
+
+    /// True when an encrypted vault key exists for `provider` (or its alias).
+    pub fn has_vault_key(&self, provider: &str) -> bool {
+        let vault = self
+            .vault
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Self::key_aliases(provider)
+            .into_iter()
+            .any(|name| vault.get(name).is_some())
+    }
+
+    fn resolve_key(&self, config: &WaseemosConfig, provider: &str) -> Option<String> {
+        let aliases = Self::key_aliases(provider);
+        for name in &aliases {
+            if let Some(key) = config
+                .providers
+                .get(*name)
+                .and_then(|entry| entry.api_key.as_deref())
+                .filter(|key| !key.trim().is_empty())
+            {
+                return Some(key.to_owned());
+            }
+        }
+        // Prefer an explicit, valid `api_key_env` from the provider config;
+        // fall back to the conventional `<PROVIDER>_API_KEY` name.
+        let env_names: Vec<String> = aliases
             .iter()
-            .find(|spec| spec.provider == provider)
-            .map(|spec| format!("{}_API_KEY", spec.provider.to_ascii_uppercase()))
-            .unwrap_or_else(|| {
-                format!(
-                    "{}_API_KEY",
-                    provider.replace('-', "_").to_ascii_uppercase()
-                )
-            });
-        std::env::var(env_name)
-            .ok()
-            .filter(|key| !key.trim().is_empty())
-            .or_else(|| self.key_from_vault(provider))
+            .map(|name| {
+                config
+                    .providers
+                    .get(*name)
+                    .and_then(|entry| entry.api_key_env.clone())
+                    .filter(|env| waseemos_types::model::is_env_var_name(env))
+                    .unwrap_or_else(|| {
+                        let provider = if *name == "gemini" { "google" } else { name };
+                        format!(
+                            "{}_API_KEY",
+                            provider.replace('-', "_").to_ascii_uppercase()
+                        )
+                    })
+            })
+            .collect();
+        for env_name in env_names {
+            if let Some(key) = std::env::var(&env_name)
+                .ok()
+                .filter(|key| !key.trim().is_empty())
+            {
+                return Some(key);
+            }
+        }
+        self.key_from_vault(provider)
+            .or_else(|| aliases.iter().find_map(|name| self.key_from_vault(name)))
     }
 
     fn probe_targets(
@@ -466,6 +513,13 @@ impl QuotaRouter {
             "snapshots": snapshots,
             "auto_route": route,
             "vault_env": super::vault::VAULT_PASSPHRASE_ENV,
+            "vault_mode": if std::env::var(super::vault::VAULT_PASSPHRASE_ENV)
+                .is_ok_and(|value| !value.trim().is_empty())
+            {
+                "env_passphrase"
+            } else {
+                "local_passphrase_file"
+            },
         })
     }
 }

@@ -1,7 +1,8 @@
 import { $, node, toast } from "../core/dom.js";
 import { log } from "../core/state.js";
 let gateway,
-  catalog = { plugins: [], root: "" };
+  catalog = { plugins: [], root: "" },
+  bundled = { packs: [] };
 export function initPlugins(client) {
   gateway = client;
   $("plugins-refresh").onclick = () =>
@@ -56,7 +57,12 @@ export function initPlugins(client) {
   };
 }
 export async function loadPlugins() {
-  catalog = await gateway.request("plugins.list", {});
+  const [listed, packs] = await Promise.all([
+    gateway.request("plugins.list", {}),
+    gateway.request("plugins.catalog", {}),
+  ]);
+  catalog = listed;
+  bundled = packs || { packs: [] };
   $("plugin-root-label").textContent = catalog.root || "LOCAL PACK";
   render();
 }
@@ -65,14 +71,99 @@ async function mutate(method, params, message, button = null) {
   try {
     await gateway.request(method, params);
     log(message);
+    toast(message);
     await loadPlugins();
+    return true;
   } catch (error) {
     toast(error.message, true);
+    return false;
   } finally {
     if (button) button.disabled = false;
   }
 }
+function renderCatalog() {
+  const packs = bundled.packs || [];
+  const count = $("plugin-catalog-count");
+  if (count)
+    count.textContent = `${packs.length} PACK${packs.length === 1 ? "" : "S"}`;
+  const cards = packs.map((pack) => {
+    const installed = Boolean(pack.installed);
+    const tag = !installed
+      ? { text: "ONE-CLICK INSTALL", cls: "accent" }
+      : pack.enabled
+        ? { text: "INSTALLED · ENABLED", cls: "positive" }
+        : { text: "INSTALLED · DISABLED", cls: "neutral" };
+    const names = (pack.skills || []).map((skill) => skill.name);
+    const preview =
+      names.slice(0, 6).join(", ") +
+      (names.length > 6 ? `, +${names.length - 6} more` : "");
+    const action = installed
+      ? pack.enabled
+        ? node(
+            "button",
+            { class: "button secondary small", type: "button", disabled: "disabled" },
+            "Installed",
+          )
+        : node(
+            "button",
+            {
+              class: "button small",
+              type: "button",
+              onclick: (event) =>
+                mutate(
+                  "plugins.set_enabled",
+                  { name: pack.name, enabled: true },
+                  `Enabled plugin ${pack.name}`,
+                  event.currentTarget,
+                ),
+            },
+            "Enable",
+          )
+      : node(
+          "button",
+          {
+            class: "button small",
+            type: "button",
+            onclick: (event) =>
+              mutate(
+                "plugins.install_pack",
+                { name: pack.name },
+                `Installed ${pack.name} (${pack.skill_count} skills)`,
+                event.currentTarget,
+              ),
+          },
+          "Install",
+        );
+    return node(
+      "article",
+      { class: "catalog-card", "data-pack": pack.name },
+      node(
+        "div",
+        { class: "catalog-head" },
+        node("strong", {}, `${pack.name} · v${pack.version}`),
+        node("span", { class: "tag " + tag.cls }, tag.text),
+      ),
+      node("p", { class: "field-note" }, pack.description || "No description."),
+      node(
+        "p",
+        { class: "field-note" },
+        `${pack.skill_count} skill${pack.skill_count === 1 ? "" : "s"}${preview ? `: ${preview}` : ""}`,
+      ),
+      node("div", { class: "form-actions" }, action),
+    );
+  });
+  if (!cards.length)
+    cards.push(
+      node(
+        "p",
+        { class: "empty-note" },
+        "No bundled packs in this build. Use Advanced install for a local folder or public Git pack.",
+      ),
+    );
+  $("plugin-catalog").replaceChildren(...cards);
+}
 function render() {
+  renderCatalog();
   const cards = catalog.plugins.map((row) =>
     node(
       "article",
@@ -175,8 +266,8 @@ function render() {
     cards.push(
       node(
         "p",
-        { class: "field-note" },
-        "No plugins installed yet. Install a pack from a local directory on the right.",
+        { class: "empty-note" },
+        "No plugins installed yet. Install a pack from the catalog on the right with one click.",
       ),
     );
   $("plugin-cards").replaceChildren(...cards);

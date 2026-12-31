@@ -16,6 +16,7 @@ mod observability;
 pub mod pairing;
 pub mod plugins;
 pub mod protocol;
+pub mod repair;
 pub mod runtime;
 pub mod server;
 pub mod service;

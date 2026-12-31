@@ -11,7 +11,10 @@ use std::time::Duration;
 use waseemos_types::{model::ProviderKind, WaseemError};
 use waseemos_utils::secrets::{bound_body, scrub_secrets};
 
-const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(8);
+/// Live model lists can be large (OpenRouter's `/models` is several hundred
+/// kilobytes and streams slowly on some links), so discovery gets a wider
+/// budget than the 8 s quota probes.
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_DETAIL_BYTES: usize = 200;
 
 /// A known hosted or local provider that can be configured from an API key
@@ -573,14 +576,18 @@ pub fn model_score(provider: &str, id: &str) -> i64 {
     match provider {
         "anthropic" => score -= (version_of(&lower) * 6.0).round() as i64,
         "openrouter" => {
+            // Free-tier models must outrank every paid model, including
+            // families this table does not know (family_score defaults to 90):
+            // an auto-picked paid model fails with 402 on a key without
+            // credits, while a provider-listed `:free` model always runs.
             if lower.ends_with(":free") {
-                score -= 60;
+                score -= 200;
             }
             if lower.contains("llama-3.3-70b") || lower.contains("gpt-oss-120b") {
                 score -= 6;
             }
         }
-        "together" if lower.ends_with(":free") || lower.contains("-free") => score -= 20,
+        "together" if lower.ends_with(":free") || lower.contains("-free") => score -= 200,
         _ => {}
     }
     score
@@ -771,6 +778,33 @@ mod tests {
 
         let local = rank_models("ollama", vec!["z-model".into(), "a-model".into()]);
         assert_eq!(local, vec!["z-model", "a-model"]);
+    }
+
+    #[test]
+    fn free_tier_models_outrank_paid_models_of_unknown_families() {
+        // Live OpenRouter lists put paid Claude/GPT first and free NVIDIA,
+        // Gemma and GLM models (families absent from the score table) far
+        // below. The auto-pick must still choose a free model: a paid pick
+        // fails with 402 on a key without credits.
+        let ranked = rank_models(
+            "openrouter",
+            vec![
+                "anthropic/claude-opus-4.1".into(),
+                "openai/gpt-5".into(),
+                "google/gemma-4-26b-a4b-it:free".into(),
+                "nvidia/nemotron-3.5-lightning:free".into(),
+                "z-ai/glm-5.3:free".into(),
+                "deepseek/deepseek-r1:free".into(),
+            ],
+        );
+        assert_eq!(ranked.len(), 6);
+        assert!(
+            ranked[..4].iter().all(|id| id.ends_with(":free")),
+            "{ranked:?}"
+        );
+        assert_eq!(ranked[4], "anthropic/claude-opus-4.1");
+        assert_eq!(ranked[5], "openai/gpt-5");
+        assert_eq!(pick_default(&ranked).as_deref(), Some(ranked[0].as_str()));
     }
 
     #[test]

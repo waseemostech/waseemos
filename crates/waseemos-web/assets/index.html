@@ -626,9 +626,11 @@
               <article class="panel">
                 <div class="panel-heading">ENCRYPTED KEY VAULT</div>
                 <p class="field-note">
-                  Set <code>WASEEMOS_VAULT_PASSPHRASE</code> on the gateway
-                  process, then add your own keys. The passphrase and key values
-                  are never returned by the UI.
+                  Keys are encrypted locally and save with one click. Set
+                  <code>WASEEMOS_VAULT_PASSPHRASE</code> before first use to
+                  supply your own passphrase; otherwise a random passphrase is
+                  kept in an owner-only file next to the vault. Key values are
+                  never returned by the UI.
                 </p>
                 <form id="quota-key-form" class="agent-form">
                   <label for="quota-provider">Provider</label>
@@ -655,8 +657,8 @@
                 <div class="eyebrow">CAPABILITY PACKS</div>
                 <h1>Plugins.</h1>
                 <p>
-                  Skills load per task and can be switched while the agent is
-                  working. Browse active skills and context use below a reply.
+                  Install a ready skill pack with one click. Enabled packs add
+                  their skills to the agent prompt for matching tasks.
                 </p>
               </div>
               <button class="button secondary" id="plugins-refresh">
@@ -664,61 +666,84 @@
               </button>
             </div>
             <div class="provider-layout">
-              <div id="plugin-cards" class="provider-cards"></div>
-              <article class="panel provider-editor">
-                <div class="panel-heading">
-                  INSTALL PLUGIN
-                  <span class="tag neutral" id="plugin-root-label"
-                    >LOCAL PACK</span
-                  >
-                </div>
-                <form id="plugin-form">
-                  <label
-                    >Source directory<input
-                      id="plugin-path"
-                      required
-                      autocomplete="off"
-                      placeholder="/path/to/pack"
-                  /></label>
-                  <p class="field-note">
-                    A pack is a directory containing plugin.json (name,
-                    version, description) and one or more SKILL.md files.
-                    Installing copies the tree into the gateway data
-                    directory; source files are never modified.
-                  </p>
-                  <div class="form-actions">
-                    <button class="button" type="submit">Install</button>
+              <div>
+                <div class="panel-heading installed-heading">INSTALLED PLUGINS</div>
+                <div id="plugin-cards" class="provider-cards"></div>
+              </div>
+              <div class="plugin-side">
+                <article class="panel plugin-catalog-panel" id="plugin-catalog-panel">
+                  <div class="panel-heading">
+                    PLUGIN CATALOG
+                    <span class="tag accent" id="plugin-catalog-count">BUNDLED</span>
                   </div>
-                </form>
-                <hr class="panel-divider" />
-                <div class="panel-heading">INSTALL FROM PUBLIC GIT</div>
-                <form id="plugin-git-form">
-                  <label
-                    >HTTPS repository URL<input
-                      id="plugin-git-url"
-                      type="url"
-                      required
-                      autocomplete="url"
-                      placeholder="https://github.com/owner/skill-pack"
-                  /></label>
-                  <label
-                    >Branch, tag, or commit ref (optional)<input
-                      id="plugin-git-ref"
-                      autocomplete="off"
-                      placeholder="main"
-                  /></label>
                   <p class="field-note">
-                    Public HTTPS Git only. The repository must contain
-                    plugin.json and skills at its root. Skill files are treated
-                    as untrusted instructions; repository code is not run.
+                    Ready-made packs built into this app. One click installs,
+                    validates and enables the pack locally; nothing is
+                    downloaded and no path is needed.
                   </p>
-                  <div class="form-actions">
-                    <button class="button secondary" type="submit">
-                      Clone and validate
-                    </button>
-                  </div>
-                </form>
-              </article>
+                  <div id="plugin-catalog" class="plugin-catalog"></div>
+                </article>
+                <details class="panel advanced-panel" id="plugin-advanced">
+                  <summary>
+                    <span class="advanced-title">Advanced install</span>
+                    <span class="advanced-subtitle">Local folder or public Git repository</span>
+                  </summary>
+                  <article class="panel provider-editor">
+                    <div class="panel-heading">
+                      INSTALL PLUGIN
+                      <span class="tag neutral" id="plugin-root-label"
+                        >LOCAL PACK</span
+                      >
+                    </div>
+                    <form id="plugin-form">
+                      <label
+                        >Source directory<input
+                          id="plugin-path"
+                          required
+                          autocomplete="off"
+                          placeholder="/path/to/pack"
+                      /></label>
+                      <p class="field-note">
+                        A pack is a directory containing plugin.json (name,
+                        version, description) and one or more SKILL.md files.
+                        Installing copies the tree into the gateway data
+                        directory; source files are never modified.
+                      </p>
+                      <div class="form-actions">
+                        <button class="button" type="submit">Install</button>
+                      </div>
+                    </form>
+                    <hr class="panel-divider" />
+                    <div class="panel-heading">INSTALL FROM PUBLIC GIT</div>
+                    <form id="plugin-git-form">
+                      <label
+                        >HTTPS repository URL<input
+                          id="plugin-git-url"
+                          type="url"
+                          required
+                          autocomplete="url"
+                          placeholder="https://github.com/owner/skill-pack"
+                      /></label>
+                      <label
+                        >Branch, tag, or commit ref (optional)<input
+                          id="plugin-git-ref"
+                          autocomplete="off"
+                          placeholder="main"
+                      /></label>
+                      <p class="field-note">
+                        Public HTTPS Git only. The repository must contain
+                        plugin.json and skills at its root. Skill files are treated
+                        as untrusted instructions; repository code is not run.
+                      </p>
+                      <div class="form-actions">
+                        <button class="button secondary" type="submit">
+                          Clone and validate
+                        </button>
+                      </div>
+                    </form>
+                  </article>
+                </details>
+              </div>
             </div>
           </section>
           <section data-page="adapters" class="page">

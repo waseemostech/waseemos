@@ -35,9 +35,163 @@ pub struct PluginManager {
     root: PathBuf,
 }
 
+/// A plugin pack compiled into the binary (see `build.rs`): relative file path
+/// and raw bytes for every file of the pack.
+pub struct BundledPlugin {
+    pub name: &'static str,
+    pub files: &'static [(&'static str, &'static [u8])],
+}
+
+include!(concat!(env!("OUT_DIR"), "/bundled_plugins.rs"));
+
+/// Extract `name` and `description` from a `SKILL.md` YAML frontmatter block.
+fn skill_frontmatter(text: &str) -> Option<(String, String)> {
+    let mut lines = text.lines();
+    if lines.next()?.trim() != "---" {
+        return None;
+    }
+    let mut name = None;
+    let mut description = None;
+    for line in lines {
+        let line = line.trim_end();
+        if line.trim() == "---" {
+            break;
+        }
+        if let Some(value) = line.strip_prefix("name:") {
+            name = Some(value.trim().trim_matches('"').to_owned());
+        } else if let Some(value) = line.strip_prefix("description:") {
+            description = Some(value.trim().trim_matches('"').to_owned());
+        }
+    }
+    Some((name?, description.unwrap_or_default()))
+}
+
 impl PluginManager {
     pub fn new(root: PathBuf) -> Self {
         Self { root }
+    }
+    fn bundled(name: &str) -> Option<&'static BundledPlugin> {
+        BUNDLED_PLUGINS.iter().find(|pack| pack.name == name)
+    }
+    /// One-click installable catalog: every pack embedded in this build with
+    /// its manifest, skills and current installed/enabled state.
+    pub async fn catalog(&self) -> Value {
+        let mut packs = Vec::new();
+        for pack in BUNDLED_PLUGINS {
+            let manifest: Option<PluginManifest> = pack
+                .files
+                .iter()
+                .find(|(path, _)| *path == "plugin.json")
+                .and_then(|(_, bytes)| serde_json::from_slice(bytes).ok());
+            let Some(manifest) = manifest else {
+                continue;
+            };
+            let skills: Vec<Value> = pack
+                .files
+                .iter()
+                .filter(|(path, _)| path.ends_with("/SKILL.md"))
+                .filter_map(|(path, bytes)| {
+                    let text = std::str::from_utf8(bytes).ok()?;
+                    let (name, description) = skill_frontmatter(text)?;
+                    let dir = path
+                        .strip_suffix("/SKILL.md")
+                        .and_then(|prefix| prefix.rsplit('/').next())
+                        .unwrap_or("");
+                    Some(json!({"name": name, "description": description, "dir": dir}))
+                })
+                .collect();
+            let dest = self.root.join(&manifest.name);
+            let installed = dest.join("plugin.json").is_file();
+            let (enabled, installed_version) = if installed {
+                match Self::read_manifest(&dest) {
+                    Ok(current) => (current.enabled, Some(current.version)),
+                    Err(_) => (false, None),
+                }
+            } else {
+                (false, None)
+            };
+            packs.push(json!({
+                "name": manifest.name,
+                "version": manifest.version,
+                "description": manifest.description,
+                "skills": skills,
+                "skill_count": skills.len(),
+                "installed": installed,
+                "enabled": enabled,
+                "installed_version": installed_version,
+                "source": "bundled",
+            }));
+        }
+        json!({"root": self.root.to_string_lossy(), "packs": packs})
+    }
+    /// One-click install of a pack compiled into the binary. Files are written
+    /// to a staging directory, validated (manifest, skills, dependencies), then
+    /// atomically renamed into place; a failure leaves nothing behind.
+    pub async fn install_bundled(&self, name: &str) -> Result<Value, WaseemError> {
+        let pack = Self::bundled(name).ok_or_else(|| {
+            WaseemError::Config(format!(
+                "'{name}' is not a bundled plugin pack; use plugins.install or plugins.install_git for custom packs"
+            ))
+        })?;
+        let root = self.root.clone();
+        let pack_name = pack.name.to_owned();
+        let files = pack.files;
+        let dest = tokio::task::spawn_blocking(move || -> Result<PathBuf, WaseemError> {
+            std::fs::create_dir_all(&root)?;
+            let dest = root.join(&pack_name);
+            if dest.try_exists()? {
+                return Err(WaseemError::Config(format!(
+                    "Plugin '{pack_name}' is already installed; enable or remove it instead"
+                )));
+            }
+            let staging = root.join(format!(".{pack_name}.staging-{}", uuid::Uuid::new_v4()));
+            let write = || -> Result<(), WaseemError> {
+                for (relative, bytes) in files {
+                    let safe = !relative.starts_with('/')
+                        && !relative.contains('\\')
+                        && relative
+                            .split('/')
+                            .all(|part| !part.is_empty() && part != "." && part != "..");
+                    if !safe {
+                        return Err(WaseemError::Config(format!(
+                            "Bundled pack '{pack_name}' contains an unsafe path '{relative}'"
+                        )));
+                    }
+                    let path = staging.join(relative);
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, bytes)?;
+                }
+                let manifest = Self::read_manifest(&staging)?;
+                if manifest.name != pack_name {
+                    return Err(WaseemError::Config(format!(
+                        "Bundled pack '{pack_name}' declares '{}' in plugin.json",
+                        manifest.name
+                    )));
+                }
+                let skills = waseemos_agent::skills::load_skills_from_dir(&staging)?;
+                if skills.is_empty() {
+                    return Err(WaseemError::Config(format!(
+                        "Bundled pack '{pack_name}' contains no SKILL.md files"
+                    )));
+                }
+                waseemos_agent::skills::validate_dependencies(&skills)?;
+                Ok(())
+            };
+            if let Err(error) = write() {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(error);
+            }
+            if let Err(error) = std::fs::rename(&staging, &dest) {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(error.into());
+            }
+            Ok(dest)
+        })
+        .await
+        .map_err(|error| WaseemError::Agent(error.to_string()))??;
+        Ok(Self::row(&dest))
     }
     pub fn root(&self) -> &Path {
         &self.root
@@ -545,6 +699,68 @@ mod tests {
             .unwrap();
         assert!(broken["error"].as_str().is_some(), "{broken}");
         assert_eq!(broken["enabled"], true);
+    }
+
+    #[tokio::test]
+    async fn bundled_pack_catalog_lists_real_skills_and_installs_in_one_click() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = PluginManager::new(dir.path().join("plugins"));
+        let catalog = manager.catalog().await;
+        let pack = catalog["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "waseemos-professional-skills")
+            .expect("bundled professional pack must be listed");
+        assert_eq!(pack["installed"], false);
+        let skills = pack["skills"].as_array().unwrap();
+        assert_eq!(skills.len(), pack["skill_count"].as_u64().unwrap() as usize);
+        assert!(
+            skills.len() >= 21,
+            "expected the full pack, got {}",
+            skills.len()
+        );
+        assert!(skills.iter().any(|skill| skill["name"] == "x-workflow"
+            && !skill["description"].as_str().unwrap_or("").is_empty()));
+
+        let row = manager
+            .install_bundled("waseemos-professional-skills")
+            .await
+            .unwrap();
+        assert_eq!(row["name"], "waseemos-professional-skills");
+        assert_eq!(row["enabled"], true);
+        assert!(row["error"].is_null(), "{row}");
+        assert_eq!(row["skills"].as_array().unwrap().len(), skills.len());
+        let installed_dir = dir.path().join("plugins/waseemos-professional-skills");
+        assert!(installed_dir.join("plugin.json").is_file());
+        assert!(installed_dir.join("skills/x-workflow/SKILL.md").is_file());
+
+        // The catalog now reports the installed/enabled state truthfully.
+        let catalog = manager.catalog().await;
+        let pack = catalog["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "waseemos-professional-skills")
+            .unwrap();
+        assert_eq!(pack["installed"], true);
+        assert_eq!(pack["enabled"], true);
+
+        // Installed skills feed the agent's enabled skill set.
+        let enabled = manager.enabled_skills().await.unwrap();
+        assert_eq!(enabled.len(), skills.len());
+
+        // A second install is refused without touching the installed tree.
+        let error = manager
+            .install_bundled("waseemos-professional-skills")
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("already installed"), "{error}");
+        let error = manager.install_bundled("not-a-pack").await.unwrap_err();
+        assert!(
+            error.to_string().contains("not a bundled plugin pack"),
+            "{error}"
+        );
     }
 
     #[tokio::test]

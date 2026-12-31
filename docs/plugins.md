@@ -57,6 +57,17 @@ only the validated pack directory. `plugins.list` returns every pack directory
 with manifest fields, discovered skills and an `error` string for broken packs
 (broken packs are shown as `ERROR` in the UI and contribute nothing).
 
+Bundled packs: every pack under the repository `plugins/` directory is compiled
+into the gateway binary at build time (`crates/waseemos-gateway/build.rs`
+generates `bundled_plugins.rs` from `plugin.json` and all pack files).
+`plugins.catalog` lists them with real skill names and descriptions parsed from
+the embedded `SKILL.md` frontmatter plus the current installed/enabled state.
+`plugins.install_pack {name}` writes the embedded files to a staging directory,
+validates the manifest, skills and dependencies, then atomically renames it to
+`<data-dir>/plugins/<name>`; an existing directory or any validation failure
+leaves nothing behind. Bundled installs require no local checkout, Git or
+network access.
+
 `plugins.install_git {url, ref?}` accepts only public HTTPS Git URLs without
 embedded credentials, uses Git with prompts/LFS smudging disabled and a 180
 second deadline, records the resolved commit, validates the root plugin and
@@ -93,6 +104,8 @@ not embedding-based semantic retrieval; no external vector service is claimed.
 | Method | Params | Result |
 | --- | --- | --- |
 | `plugins.list` | `{}` | `{root, plugins:[{name, version, description, enabled, skills:[{name, description}], path, error?}]}` |
+| `plugins.catalog` | `{}` | `{root, packs:[{name, version, description, skill_count, skills:[{name, description, dir}], installed, enabled, installed_version, source:"bundled"}]}` |
+| `plugins.install_pack` | `{name}` | installed pack row from the bundled catalog (one click, no path/network) |
 | `plugins.install` | `{path}` | installed pack row |
 | `plugins.install_git` | `{url, ref?}` | installed pack row with resolved commit |
 | `plugins.update_git` | `{name}` | updated Git pack row |
@@ -104,11 +117,15 @@ the live method table in `README.md` enforced by `tests/protocol_sync.rs`.
 
 ## Web UI
 
-The **Plugins** page (nav, Alt+4) lists pack cards with version, skill names
-and ENABLED/DISABLED/ERROR tags, local-directory and public Git install forms,
-Git source/ref/commit provenance, per-pack Git Update, Enable/Disable and a
-confirmed Remove. All actions call the real RPC above; failures surface as
-error toasts with the gateway message.
+The **Plugins** page (nav, Alt+4) leads with a **Plugin catalog** of bundled
+packs: each card shows name, version, description, skill count and a preview of
+skill names, with a one-click **Install** button (or Enable when installed but
+disabled). The installed list on the left shows pack cards with version, skill
+names and ENABLED/DISABLED/ERROR tags, Enable/Disable, a confirmed Remove and
+Git source/ref/commit provenance with per-pack Update. Local-directory and
+public Git install forms live under a collapsed **Advanced install**
+disclosure. All actions call the real RPC above; failures surface as error
+toasts with the gateway message.
 
 ## Repository professional assistant pack
 
@@ -125,10 +142,12 @@ agent prompt. These skills route work through tools
 that the current run actually exposes; they do not add platform APIs, install
 ADB, retain social sign-ins, or make screenshots visible to a text-only model.
 
-To load the pack, open **Plugins** in the Web UI, paste the full local path to
-`plugins/waseemos-professional-skills` into the source-directory field, and
-install it. Enable the pack if needed. Its instructions are included in the
-next agent request. The browser tool uses an isolated browser profile, so the
+The pack is compiled into the gateway binary and listed in the **Plugins**
+catalog. Open **Plugins** in the Web UI and click **Install** on the
+`waseemos-professional-skills` card (one click, no path or network needed);
+Enable it if it was disabled. Its instructions are included in the next agent
+request. A local checkout can still be installed from the Advanced install
+folder form if you want to modify it. The browser tool uses an isolated browser profile, so the
 operator must sign in there manually when a site requires an account. Public
 actions such as publishing, sending, reacting, following, deleting or buying
 still need the user's explicit approval for that specific action and target.
@@ -140,7 +159,10 @@ redistribute their full text. Source: `https://github.com/xfey/skydive-skills`.
 
 `crates/waseemos-gateway/tests/plugins_rpc.rs` exercises install/list/enable/
 remove over a real `/ws` socket including persistence on disk and honest
-failure paths; `crates/waseemos-agent` unit tests cover the merge conflict rule.
+failure paths; `crates/waseemos-agent` unit tests cover the merge conflict rule;
+`plugins.rs` unit tests cover the embedded catalog (all 21 real skills), the
+one-click `install_pack` path, refusal of a second install, and unknown pack
+names.
 `plugin_skills_reach_model_prompt_and_broken_packs_never_break_runs` in
 `plugins_rpc.rs` proves end-to-end that an enabled pack's `SKILL.md` body
 reaches the real `chat/completions` request sent to a loopback HTTP provider,

@@ -40,6 +40,8 @@ const OUTBOUND_QUEUE_CAPACITY: usize = 256;
 const FRAME_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECT_FAILURES: u32 = 10;
 const CONNECT_THROTTLE_AFTER: u32 = 3;
+/// Maximum control RPCs dispatched concurrently on one connection.
+const MAX_CONCURRENT_RPC: usize = 16;
 
 enum OutboundFrame {
     Text(String),
@@ -153,6 +155,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<GatewayState>, headers: Hea
     }
 
     let agent_active = Arc::new(AtomicBool::new(false));
+    let rpc_permits = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_RPC));
     let mut active_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut connect_failures: u32 = 0;
 
@@ -316,32 +319,51 @@ async fn handle_socket(socket: WebSocket, state: Arc<GatewayState>, headers: Hea
         }
 
         use tracing::Instrument;
+        // Slow discovery calls (`providers.models`, `providers.autoconfigure`,
+        // `quota.probe`, `plugins.install_git`) must not block later requests
+        // on the same socket: every response carries its own `id`, so control
+        // RPCs run concurrently under a per-connection permit bound.
+        let Ok(permit) = rpc_permits.clone().acquire_owned().await else {
+            break;
+        };
+        let dispatch_state = state.clone();
+        let dispatch_tx = outbound_tx.clone();
+        let dispatch_id = id.clone();
+        let dispatch_actor = connection_id.clone();
+        let dispatch_method = request.method.clone();
+        let dispatch_params = request.params.clone();
         let rpc_trace_id = uuid::Uuid::new_v4().to_string();
         let span = tracing::info_span!("rpc_request", %rpc_trace_id);
-        let started = std::time::Instant::now();
-        let result = match dispatch(&state, &request.method, &request.params, &connection_id)
+        tokio::spawn(async move {
+            let _permit = permit;
+            let started = std::time::Instant::now();
+            let response = match dispatch(
+                &dispatch_state,
+                &dispatch_method,
+                &dispatch_params,
+                &dispatch_actor,
+            )
             .instrument(span.clone())
             .await
-        {
-            Ok(result) => send(&outbound_tx, success(&id, result)).await,
-            Err(e) => {
-                span.in_scope(|| {
-                    tracing::warn!(
-                        error_category = e.category(),
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        "RPC request failed"
-                    )
-                });
-                let code = match &e {
-                    WaseemError::Overloaded(_) => ErrorCode::Busy,
-                    _ => ErrorCode::RequestFailed,
-                };
-                send(&outbound_tx, error(&id, code, &e.to_string())).await
-            }
-        };
-        if result.is_err() {
-            break;
-        }
+            {
+                Ok(result) => success(&dispatch_id, result),
+                Err(e) => {
+                    span.in_scope(|| {
+                        tracing::warn!(
+                            error_category = e.category(),
+                            elapsed_ms = started.elapsed().as_millis() as u64,
+                            "RPC request failed"
+                        )
+                    });
+                    let code = match &e {
+                        WaseemError::Overloaded(_) => ErrorCode::Busy,
+                        _ => ErrorCode::RequestFailed,
+                    };
+                    error(&dispatch_id, code, &e.to_string())
+                }
+            };
+            let _ = send(&dispatch_tx, response).await;
+        });
     }
 
     state.broadcast.remove_client(&connection_id).await;
@@ -487,6 +509,8 @@ pub async fn dispatch(
         | Method::QuotaRemove
         | Method::QuotaProbe
         | Method::PluginsList
+        | Method::PluginsCatalog
+        | Method::PluginsInstallPack
         | Method::PluginsInstall
         | Method::PluginsInstallGit
         | Method::PluginsUpdateGit

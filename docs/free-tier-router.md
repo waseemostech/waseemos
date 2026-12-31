@@ -10,7 +10,7 @@ over to the healthiest usable route or a local model.
 
 | Piece | Location | Purpose |
 | --- | --- | --- |
-| Encrypted vault | `crates/waseemos-providers/src/quota/vault.rs` | AES-256-GCM with PBKDF2-HMAC-SHA256 (100,000 iterations), random 16-byte salt and 12-byte nonce, atomic owner-only file `~/.waseemos/free-tier-vault.json` |
+| Encrypted vault | `crates/waseemos-providers/src/quota/vault.rs` | AES-256-GCM with PBKDF2-HMAC-SHA256 (100,000 iterations), random 16-byte salt and 12-byte nonce, atomic owner-only file `~/.waseemos/free-tier-vault.json`; passphrase from `WASEEMOS_VAULT_PASSPHRASE` or an auto-generated owner-only `<data_dir>/vault.passphrase` |
 | Quota probes | `crates/waseemos-providers/src/quota/probe.rs` | Bounded 8 s GETs against documented endpoints; error text is secret-scrubbed and truncated |
 | Router | `crates/waseemos-providers/src/quota/router.rs` | Health/cooldown tracking, candidate ranking, local fallback, runtime outcome recording |
 | Config | `router` section in `waseemos.json` | `enabled`, `candidates`, `fallback`, `probe_ttl_secs` |
@@ -19,17 +19,23 @@ over to the healthiest usable route or a local model.
 
 ## Setting up
 
-1. Set a passphrase on the gateway process (never written to disk):
-   `WASEEMOS_VAULT_PASSPHRASE=<long random passphrase>`
+1. Optionally set your own passphrase on the gateway process (never written to
+   disk): `WASEEMOS_VAULT_PASSPHRASE=<long random passphrase>`. Without it, the
+   first key save generates a random 256-bit passphrase once and keeps it in
+   `<data_dir>/vault.passphrase` with owner-only permissions (0600 on Unix), so
+   the Free quota form works out of the box.
 2. Create your own free-tier keys at the provider consoles listed in the UI
    (OpenRouter, GroqCloud, Google AI Studio, Cerebras).
 3. Add each key in the **Free quota** tab (or `quota.set {provider, api_key}`).
    Only a short HMAC fingerprint (`key_id`) is shown back.
 4. Click **Probe now** (`quota.probe`) to read live quota/health.
 
-Without `WASEEMOS_VAULT_PASSPHRASE`, the gateway still starts and probes
-environment/config keys, but `quota.set` is refused with an explicit error so
-keys are never saved unencrypted.
+The vault file is always encrypted; no key is ever written in plaintext.
+`WASEEMOS_VAULT_PASSPHRASE` takes precedence over the local passphrase file.
+If you add an environment passphrase after a local-passphrase vault already
+exists, decryption fails loudly ("wrong passphrase or corrupted vault") instead
+of silently creating a new empty vault; keep using the same passphrase source.
+`quota.list` reports `vault_mode` (`env_passphrase` or `local_passphrase_file`).
 
 ## Probe endpoints
 
@@ -81,7 +87,8 @@ config for that run; the saved `waseemos.json` is never rewritten with them.
 ## Verification
 
 - Unit tests: `crates/waseemos-providers/src/quota/vault.rs` (encryption round
-  trip, wrong-passphrase rejection, provider validation) and `probe.rs` (reset
+  trip, wrong-passphrase rejection, provider validation, local passphrase file
+  creation and reuse without manual setup) and `probe.rs` (reset
   duration parsing, secret scrubbing).
 - Integration tests: `crates/waseemos-providers/tests/quota_router.rs`
   (labelled MOCK local HTTP fixtures for OpenRouter/Groq quota fields, 401

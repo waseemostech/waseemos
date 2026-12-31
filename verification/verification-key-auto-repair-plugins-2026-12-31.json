@@ -1,0 +1,194 @@
+{
+  "id": "key-auto-repair-plugins-2026-12-31",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "Live validation on this host of the 'API key saved but nothing runs / plugins need manual install' report: startup self-repair of a real corrupted ~/.waseemos/waseemos.json, truthful key status, a working vault without manual setup, a real chat turn through OpenRouter with automatic failover, and one-click installation of the bundled professional skills pack from the Web UI. No mocks in the live section; every timing, reply and DOM value comes from the real gateway, OpenRouter or Edge CDP session recorded on this machine. No API key value is recorded in this file.",
+  "environment": {
+    "os": "Windows (Git Bash shell)",
+    "cpu": "Intel Core i5-7200U (2 cores / 4 threads)",
+    "gateway": "target/debug/waseemos.exe gateway, default home C:\\Users\\waseem\\.waseemos, 127.0.0.1:18789, auth.mode none on loopback",
+    "browser": "Microsoft Edge headless via CDP, 1366x768",
+    "config_before_repair": {
+      "agent.model": "openrouter/sk-or-v1-<redacted> (an API key pasted into the model field)",
+      "agent.thinking": "high",
+      "providers.openrouter.api_key": null,
+      "providers.openrouter.api_key_env": "OPENROUTER_API_KEY",
+      "providers.openai.api_key_env": "gsk_<redacted> (a Groq key pasted into the env-var field)",
+      "vault_file": "absent",
+      "model_catalog": "absent",
+      "plugins_dir": "absent"
+    },
+    "backup": "C:\\Users\\waseem\\.waseemos\\waseemos.json.pre-repair.bak (written before the repaired file was saved)"
+  },
+  "root_causes_found": [
+    "waseemos-providers/src/thinking.rs returned Err('Generic thinking overrides are unsupported for openrouter') for generic openai-compatible providers when agent.thinking was set (default 'high'), so every OpenRouter run failed regardless of the key.",
+    "waseemos-config validation accepted an API key inside agent.model and inside providers.*.api_key_env; load_config does no validation and nothing repaired such a file.",
+    "Vault::from_env() produced an ephemeral vault without WASEEMOS_VAULT_PASSPHRASE, so quota.set (and the UI 'Save encrypted') could never succeed.",
+    "Discovery timeout was 8 s while OpenRouter /api/v1/models is about 556 KB and took 4-12 s on this link; the browser idle deadline was 15 s for every non-agent RPC.",
+    "providers.list ignored vault keys and reported no key source, so the UI could not tell a saved key from a missing one.",
+    "Plugins could only be installed by local path or public Git URL; the repository pack was neither embedded nor discoverable, and 8 social workflow skills were 0.9-1.1 KB stubs.",
+    "Found live during verification: the -60 free-tier ranking bonus did not beat unknown-family paid models (family_score default 90), so the auto-pick selected openrouter/anthropic/claude-opus-4.1 and failed with HTTP 402 on a key without credits.",
+    "Found live during verification: is_model_failover_error matched 'api error (402)' but providers format HTTP failures as 'API error (402 Payment Required): ...', so status-code failures never triggered failover (a mock test with 'rate_limit' in the body had masked it).",
+    "Found live during verification: control RPCs were dispatched inline in the WebSocket read loop, so a slow providers.models call blocked gateway.status and plugins.list on the same socket; the UI stayed on 'Connecting...' and the Plugins tab rendered nothing until the discovery call finished."
+  ],
+  "fixes": {
+    "startup_repair": [
+      "crates/waseemos-gateway/src/repair.rs (new): repair_config moves key-shaped values from agent.model / providers.*.api_key_env into providers.<target>.api_key (prefix-detected), resets env fields, drops key-shaped router candidates/fallback/aliases, picks a replacement model (cached catalog -> live model list -> local Ollama -> openrouter/auto); persist_repair writes <config>.pre-repair.bak and patches only repaired fields onto the on-disk config.",
+      "crates/waseemos-gateway/src/runtime.rs: creates the data dir, builds QuotaRouter with Vault::open_local(data_dir) and the model catalog, runs repair_config before validate_config, logs each change without key material and persists the repair."
+    ],
+    "validation": [
+      "crates/waseemos-types/src/model.rs: looks_like_api_key (sk-proj-, sk-svcacct-, sk-admin-, sk-ant-, sk-or-v1-, sk-or-, sk-, gsk_, AIza, csk-, xai-, tgp_v1_) and is_env_var_name.",
+      "crates/waseemos-config/src/validation.rs: rejects key-shaped agent.model, agents.model_aliases targets, router.candidates, router.fallback and non-env api_key_env; rejects api_key values with whitespace or longer than 4096 characters."
+    ],
+    "providers": [
+      "crates/waseemos-providers/src/thinking.rs: generic openai-compatible and bedrock thinking levels are a no-op (no portable request field; native default applies).",
+      "crates/waseemos-providers/src/discovery.rs: DISCOVERY_TIMEOUT 30 s; openrouter :free and together :free/-free get -200 so they outrank every paid model including unknown families.",
+      "crates/waseemos-providers/src/factory.rs: HTTP status codes matched with reason phrase (API error (402 Payment Required)); an exhausted multi-model route reports 'no model candidate could serve the request'.",
+      "crates/waseemos-providers/src/quota/router.rs: alias-aware resolve_key (config key -> valid env var or conventional <PROVIDER>_API_KEY -> vault), has_vault_key, overview vault_mode, fallback_models tries free-tier models first for a paid primary too.",
+      "crates/waseemos-providers/src/quota/vault.rs: Vault::open_local(data_dir) uses WASEEMOS_VAULT_PASSPHRASE when set, otherwise a random owner-only <data_dir>/vault.passphrase written once (tempfile + 0600 on Unix + persist)."
+    ],
+    "gateway": [
+      "crates/waseemos-gateway/src/settings.rs: provider_catalog(quota) reports key_configured plus key_source (config|environment|vault|none), never lists key-shaped models; set_model rejects key-shaped values; autoconfigure stores no key for key-less presets.",
+      "crates/waseemos-gateway/src/protocol.rs + control.rs + ws_handler.rs: plugins.catalog and plugins.install_pack (57 live WS methods; protocol_sync 57).",
+      "crates/waseemos-gateway/src/ws_handler.rs: control RPCs are spawned concurrently under a 16-permit semaphore per connection; connect/auth/agent.send handling unchanged.",
+      "crates/waseemos-gateway/build.rs (new): embeds every plugins/<name> pack via include_bytes! with cargo:rerun-if-changed; Dockerfile copies plugins/ before the build.",
+      "crates/waseemos-gateway/src/plugins.rs: BundledPlugin table, catalog() with real skill names/counts and install state, install_bundled() with staging directory, path safety, manifest/name/dependency validation and atomic rename.",
+      "crates/waseemos-tui/src/actions.rs: offline provider_catalog fallback passes None for the quota router."
+    ],
+    "web_ui": [
+      "assets/features/plugins.js: Plugins page loads plugins.list + plugins.catalog; catalog cards with Install / Enable / Installed one-click actions and toasts; installed cards unchanged.",
+      "assets/index.html + styles/design.css: catalog panel beside the installed list, local-path and Git forms moved under a collapsed Advanced install disclosure; bounded catalog scroll.",
+      "assets/core/rpc.js: METHOD_IDLE_MS/methodIdleMs - 60 s providers.models and providers.autoconfigure, 30 s quota.probe, 200 s plugins.install_git/update_git.",
+      "assets/features/providers.js: key_source labels, key-shaped values never offered as models, 'INVALID CONFIG' flag for a key-shaped active model, key-shaped model rejected before a provider test."
+    ],
+    "plugin_pack": [
+      "plugins/waseemos-professional-skills: version 1.2.0; facebook, instagram, linkedin, mastodon, pinterest, reddit, snapchat and twitch workflow skills rewritten from 0.9-1.1 KB stubs into 3-4 KB runbooks (preflight, draft preparation, approval gate, live-UI execution, verification, failure handling, boundaries)."
+    ]
+  },
+  "tests_added": [
+    "waseemos-types model::tests::detects_key_shapes_and_env_names",
+    "waseemos-config validation::tests::rejects_api_keys_pasted_into_model_or_env_fields",
+    "waseemos-providers discovery::tests::free_tier_models_outrank_paid_models_of_unknown_families",
+    "waseemos-providers factory::tests::failover_errors_match_http_status_with_reason_phrase",
+    "waseemos-providers quota::vault::tests::local_vault_works_without_manual_passphrase_and_persists",
+    "waseemos-providers tests/provider_discovery.rs: paid primary falls back to free-tier models first and an exhausted 402 route reports 'no model candidate could serve the request'",
+    "waseemos-gateway repair::tests (3): repairs_key_pasted_into_model_and_env_fields, valid_configuration_is_left_untouched, persist_repair_writes_backup_and_repaired_values",
+    "waseemos-gateway plugins::tests::bundled_pack_catalog_lists_real_skills_and_installs_in_one_click",
+    "waseemos-gateway tests/concurrent_rpc.rs::slow_discovery_rpc_does_not_block_other_requests_on_the_same_socket",
+    "scripts/tests/ui_control_wiring_test.mjs (2 new, 16 Node tests total): plugins catalog one-click install contract, discovery idle deadlines and key-shaped model guards"
+  ],
+  "live": {
+    "startup_repair_log": [
+      "WARN waseemos_gateway::runtime: Repaired invalid configuration value change=moved a key pasted into providers.openai.api_key_env to providers.groq.api_key",
+      "WARN waseemos_gateway::runtime: Repaired invalid configuration value change=moved the API key out of agent.model into providers.openrouter.api_key and selected openrouter/anthropic/claude-opus-4.1",
+      "INFO waseemos_config::io: Saved config to C:\\Users\\waseem\\.waseemos\\waseemos.json"
+    ],
+    "config_after_repair": {
+      "agent.model": "openrouter/liquid/lfm-3-1.7b:free (persisted after the automatic model switch)",
+      "providers.openrouter": { "api_key": "set (redacted)", "api_key_env": "OPENROUTER_API_KEY", "base_url": "https://openrouter.ai/api/v1", "api_format": "openai-compatible" },
+      "providers.groq": { "api_key": "set (redacted)", "api_key_env": "GROQ_API_KEY", "base_url": "https://api.groq.com/openai/v1" },
+      "providers.openai": { "api_key": "absent", "api_key_env": "OPENAI_API_KEY" }
+    },
+    "providers_list": {
+      "openrouter": { "key_configured": true, "key_source": "config", "selected": true },
+      "groq": { "key_configured": true, "key_source": "config" },
+      "openai": { "key_configured": false, "key_source": "none" }
+    },
+    "vault": {
+      "quota_list_vault_mode": "local_passphrase_file",
+      "quota_set_then_remove": { "provider": "cerebras", "key": "synthetic invalid key, never a real credential", "saved": true, "removed": true },
+      "files_created": ["free-tier-vault.json", "vault.passphrase"]
+    },
+    "openrouter": {
+      "key_endpoint": "GET https://openrouter.ai/api/v1/key -> HTTP 200, limit_usd 250, remaining_usd 250 (key has no credits for paid models: a paid Claude request answers 402 'can only afford 533' tokens)",
+      "direct_free_model_calls": [
+        "google/gemma-4-26b-a4b-it:free -> HTTP 200 in 965 ms, content 'READY', cost 0",
+        "nvidia/nemotron-3.5-lightning:free -> HTTP 200 in 1272 ms, cost 0"
+      ],
+      "providers_models": {
+        "source": "live",
+        "count": 441,
+        "timings_ms": [9337, 11893, 4213],
+        "recommended_before_ranking_fix": "anthropic/claude-opus-4.1",
+        "recommended_after_ranking_fix": "google/gemma-4-26b-a4b-it:free",
+        "first_five_after_ranking_fix": [
+          "google/gemma-4-26b-a4b-it:free",
+          "google/gemma-4-31b-it:free",
+          "liquid/lfm-3-1.7b:free",
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "nvidia/nemotron-3.5-lightning:free"
+        ]
+      },
+      "chat_before_ranking_fix": {
+        "request": "agent.send 'Reply with exactly one word: READY'",
+        "result": "AGENT_FAILED - provider error: openrouter: API error (402 Payment Required) ... requires more credits (elapsed 1128 ms)",
+        "note": "active model was the auto-picked paid anthropic/claude-opus-4.1 and failover did not trigger because of the status-code matcher bug"
+      },
+      "chat_after_fix": {
+        "request": "agent.send 'Reply with exactly one word: READY', session live-verify-1798733525412",
+        "active_model_before": "openrouter/anthropic/claude-opus-4.1",
+        "result": "reply 'READY' (5 characters, 110 characters of thinking, 33 streamed events) in 5665 ms",
+        "failover": "primary 402 -> fallback openrouter/liquid/lfm-3-1.7b:free served the request; gateway log: 'Automatic model switch persisted from=openrouter/anthropic/claude-opus-4.1 to=openrouter/liquid/lfm-3-1.7b:free'"
+      },
+      "second_turn": {
+        "request": "agent.send 'What is 2+2? Reply with only the number.'",
+        "active_model": "openrouter/liquid/lfm-3-1.7b:free",
+        "result": "reply '4' in 1403 ms, 55 streamed events, no failover"
+      }
+    },
+    "plugins": {
+      "catalog_before_install": { "root": "C:\\Users\\waseem\\.waseemos\\plugins", "packs": [{ "name": "waseemos-professional-skills", "version": "1.2.0", "skill_count": 21, "installed": false, "enabled": false, "source": "bundled" }] },
+      "install_pack": { "name": "waseemos-professional-skills", "enabled": true, "skills": 21, "error": null },
+      "plugins_list_after": { "count": 1, "pack": { "name": "waseemos-professional-skills", "version": "1.2.0", "enabled": true, "skills": 21 } },
+      "second_install": "rejected: config error: Plugin 'waseemos-professional-skills' is already installed; enable or remove it instead"
+    },
+    "web_ui_edge_cdp": {
+      "viewport": "1366x768, headless Edge, real embedded assets served by the running gateway",
+      "providers_tab": {
+        "summary_strip": "ACTIVE MODEL openrouter/liquid/lfm-3-1.7b:free | KEYS CONFIGURED 2 | READY PROVIDERS 6 of 13 | AUTO MODEL SWITCH On - checking live list...",
+        "active_model_card": "openrouter/liquid/lfm-3-1.7b:free AUTO-SWITCH ON",
+        "key_state_openrouter": "A key is configured (saved in the configuration); its value stays private and is never shown.",
+        "provider_cards": ["groq: KEY SET", "openrouter: KEY SET", "openai: API KEY", "others: API KEY / LOCAL / CLI"],
+        "live_model_rows": [
+          "google/gemma-4-26b-a4b-it:free RECOMMENDED Use model",
+          "google/gemma-4-31b-it:free Use model",
+          "liquid/lfm-3-1.7b:free ACTIVE In use",
+          "nvidia/nemotron-3-ultra-550b-a55b:free Use model",
+          "nvidia/nemotron-3.5-lightning:free Use model"
+        ],
+        "live_rows_visible_after_ms": 4530,
+        "page_overflow_px": 0,
+        "horizontal_overflow_px": 0
+      },
+      "plugins_tab_before_click": {
+        "catalog_count": "1 PACK",
+        "catalog_card": "waseemos-professional-skills - v1.2.0 | ONE-CLICK INSTALL | 21 skills: android-adb-operator, bluesky-workflow, browser-computer-operator, facebook-workflow, instagram-workflow, linkedin-workflow, +15 more | Install",
+        "installed_list": "No plugins installed yet. Install a pack from the catalog on the right with one click.",
+        "advanced_install_collapsed": true,
+        "page_overflow_px": 0,
+        "horizontal_overflow_px": 0
+      },
+      "plugins_tab_one_click": {
+        "action": "programmatic click on the catalog card Install button (same handler as a user click)",
+        "toast": "Installed waseemos-professional-skills (21 skills)",
+        "catalog_card_after": "waseemos-professional-skills - v1.2.0 | INSTALLED - ENABLED | button 'Installed' disabled",
+        "installed_card_after": "waseemos-professional-skills ENABLED | v1.2.0 - 21 skill(s): android-adb-operator (priority 0), bluesky-workflow (priority 0), browser-computer-operator (priority 0), facebook-workflow (priority 0), instagram-workflow (priority 0), linkedin-workflow (priority 0), mastodon-workflow (priority 0), media (priority 0), messaging-integrations (priority 0), pinterest-workflow (priority 0), reddit-workflow (priority 0), skydive-desktop-reference (priority 0), snapchat-workflow (priority 0), social-media-operator (priority 0), software-engineering-workflow (priority 0), threads-workflow (priority 0), tiktok-workflow (priority 0), twitch-workflow (priority 0), windows-desktop-operator (priority 0), x-workflow (priority 0), youtube-workflow (priority 0)",
+        "gateway_plugins_list": { "name": "waseemos-professional-skills", "version": "1.2.0", "enabled": true, "skills": 21 },
+        "page_overflow_px": 0,
+        "horizontal_overflow_px": 0
+      },
+      "console_errors": 0,
+      "failed_requests": 0
+    }
+  },
+  "gates_after_changes": {
+    "cargo_fmt_check": "exit 0",
+    "cargo_clippy_workspace_all_targets_all_features_locked_offline_d_warnings": "exit 0, 0 warnings",
+    "cargo_test_workspace_all_targets_locked_offline": "exit 0: 69 suites, 440 passed, 0 failed, 7 ignored, 0 warnings (run after pruning 14.2 GB of superseded target/debug/deps test binaries that had filled D:)",
+    "verify_docs_py": "exit 0: 34 files, 128 relative links, 57 live WS methods, 1 open backlog item, 15 pinned workflow actions, 41 organized JSON evidence files (including this file)",
+    "check_deps_py": "exit 0: 18 crates, 0 unused dependencies",
+    "python_unittest_scripts_tests": "18/18 OK",
+    "node_test_web_ui_control_wiring_connectivity": "16/16 pass",
+    "git_diff_check": "clean"
+  }
+}

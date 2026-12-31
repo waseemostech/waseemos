@@ -2255,3 +2255,65 @@ nav {
     padding-right: 0;
   }
 }
+
+/* ---- Plugins catalog: one-click bundled packs above advanced install ---- */
+[data-page="plugins"] .installed-heading {
+  margin-bottom: 8px;
+}
+[data-page="plugins"] .plugin-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+[data-page="plugins"] .plugin-catalog-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+[data-page="plugins"] .plugin-catalog-panel .field-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+[data-page="plugins"] .plugin-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+[data-page="plugins"] .catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+[data-page="plugins"] .catalog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+[data-page="plugins"] .catalog-head strong {
+  font-size: 13px;
+}
+[data-page="plugins"] .catalog-card .field-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+[data-page="plugins"] .catalog-card .form-actions {
+  margin: 4px 0 0;
+}
+@media (max-height: 700px) {
+  [data-page="plugins"] .plugin-catalog {
+    max-height: 180px;
+  }
+}

@@ -380,3 +380,38 @@ test("provider model panel, summary chips and quick connect report state truthfu
     "the sidebar chat list must always keep one full row visible",
   );
 });
+
+test("plugins catalog installs bundled packs in one click and keeps manual install advanced", async () => {
+  const plugins = await readFile(join(assets, "features/plugins.js"), "utf8");
+  assert.match(plugins, /gateway\.request\("plugins\.catalog"/, "catalog must load bundled packs");
+  assert.match(plugins, /"plugins\.install_pack"/, "one-click install must call plugins.install_pack");
+  assert.ok(html.includes('id="plugin-catalog"'), "Plugins page needs a catalog container");
+  assert.ok(html.includes('id="plugin-catalog-panel"'), "Plugins page needs the catalog panel");
+  const advanced = html.indexOf('id="plugin-advanced"');
+  assert.ok(
+    advanced > 0 && advanced < html.indexOf('id="plugin-form"'),
+    "manual path/Git forms must live inside Advanced install",
+  );
+  assert.match(
+    plugins,
+    /Install a pack from the catalog on the right with one click/,
+    "empty state must point at the one-click catalog",
+  );
+  const design = await readFile(join(assets, "styles/design.css"), "utf8");
+  assert.match(design, /\[data-page="plugins"\] \.plugin-catalog\s*\{[^}]*overflow-y:\s*auto/s);
+});
+
+test("discovery RPCs get a longer idle deadline and key-shaped models are never shown", async () => {
+  const rpc = await readFile(join(assets, "core/rpc.js"), "utf8");
+  assert.match(rpc, /"providers\.autoconfigure":\s*60000/, "autoconfigure must allow slow live model lists");
+  assert.match(rpc, /"providers\.models":\s*60000/, "providers.models must allow slow live model lists");
+  assert.match(rpc, /methodIdleMs\(method, this\.agentIdleMs\)/, "request must use per-method idle deadlines");
+  const providers = await readFile(join(assets, "features/providers.js"), "utf8");
+  assert.match(providers, /export function looksLikeApiKey/, "providers.js must detect key-shaped values");
+  assert.match(
+    providers,
+    /!looksLikeApiKey\(catalog\.model\.slice\(row\.name\.length \+ 1\)\)/,
+    "key-shaped models must never prefill the model field",
+  );
+  assert.match(providers, /INVALID CONFIG/, "an active key-shaped model must be flagged instead of shown as ready");
+});

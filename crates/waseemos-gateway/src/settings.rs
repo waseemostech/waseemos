@@ -151,9 +151,14 @@ impl RuntimeSettings {
     /// Persist a new default model (`agent.model`) after an automatic failover.
     pub async fn set_model(&self, model: &str) -> Result<(), WaseemError> {
         let model = model.trim();
-        if ModelId::parse(model).is_none() {
+        let Some(parsed) = ModelId::parse(model) else {
             return Err(WaseemError::Config(
                 "Use provider/model for the selected model".into(),
+            ));
+        };
+        if waseemos_types::model::looks_like_api_key(&parsed.model) {
+            return Err(WaseemError::Config(
+                "That value looks like an API key; paste keys into the provider API key field and select a real model".into(),
             ));
         }
         let mut current = self.config.lock().await;
@@ -330,7 +335,11 @@ impl RuntimeSettings {
                 .cloned()
                 .unwrap_or_default(),
         )?;
-        value["api_key"] = json!(api_key);
+        value["api_key"] = if api_key.is_empty() {
+            serde_json::Value::Null
+        } else {
+            json!(api_key)
+        };
         value["base_url"] = json!(base_url);
         value["api_format"] = serde_json::to_value(preset.api_format)?;
         value["api_key_env"] = json!(preset.api_key_env);
@@ -445,7 +454,7 @@ impl RuntimeSettings {
         *current = updated;
         Ok(())
     }
-    pub async fn provider_catalog(&self) -> Value {
+    pub async fn provider_catalog(&self, quota: Option<&QuotaRouter>) -> Value {
         let config = self.snapshot().await;
         let mut names: BTreeSet<String> = [
             "anthropic",
@@ -506,12 +515,23 @@ impl RuntimeSettings {
                     "bedrock" | "codex" => String::new(), // AWS CLI / official Codex login use their own credential chains.
                     _ => format!("{}_API_KEY", name.to_uppercase().replace('-', "_")),
                 });
-            let key_configured = options
+            let stored_key = options
                 .api_key
                 .as_ref()
-                .is_some_and(|key| !key.trim().is_empty())
-                || (!environment.is_empty()
-                    && std::env::var(&environment).is_ok_and(|key| !key.trim().is_empty()));
+                .is_some_and(|key| !key.trim().is_empty());
+            let env_key = !environment.is_empty()
+                && std::env::var(&environment).is_ok_and(|key| !key.trim().is_empty());
+            let vault_key = quota.is_some_and(|quota| quota.has_vault_key(&name));
+            let key_configured = stored_key || env_key || vault_key;
+            let key_source = if stored_key {
+                "config"
+            } else if env_key {
+                "environment"
+            } else if vault_key {
+                "vault"
+            } else {
+                "none"
+            };
             let auth_required = options.auth_required.unwrap_or_else(|| {
                 preset.map_or(
                     !matches!(name.as_str(), "ollama" | "bedrock" | "codex"),
@@ -529,7 +549,11 @@ impl RuntimeSettings {
                     models.push(model);
                 }
             };
-            if config.agent.model.starts_with(&format!("{name}/")) {
+            let selected_model_is_valid = config.agent.model.starts_with(&format!("{name}/"))
+                && ModelId::parse(&config.agent.model).is_some_and(|parsed| {
+                    !waseemos_types::model::looks_like_api_key(&parsed.model)
+                });
+            if selected_model_is_valid {
                 add_model(config.agent.model.clone());
             }
             match name.as_str() {
@@ -548,6 +572,7 @@ impl RuntimeSettings {
             rows.push(json!({
                 "name": name, "base_url": base, "api_format": format,
                 "auth_required": auth_required, "key_configured": key_configured,
+                "key_source": key_source,
                 "api_key_env": environment, "selected": config.agent.model.starts_with(&format!("{name}/")),
                 "configured": config.providers.contains_key(&name),
                 "account_signed_in": name == "codex" && codex_signed_in,

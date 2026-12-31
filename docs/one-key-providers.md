@@ -37,7 +37,7 @@ the Advanced settings form.
 ## 2. Live model discovery
 
 `fetch_models(provider, base_url, format, api_key)` performs one bounded
-(8 s timeout, `waseemos-provider-discovery/0.1` user agent) GET against the
+(30 s timeout, `waseemos-provider-discovery/0.1` user agent) GET against the
 provider's official model-list endpoint:
 
 | Protocol | Request |
@@ -83,7 +83,12 @@ hosted presets sorts by `(model_score, id)` where `model_score` is:
 3. bonuses for stronger variants: `opus` `-15`, `sonnet` `-4`, `pro` `-5`,
    `thinking`/`reasoner` `+8`, `coder`/`codestral` `+15`;
 4. Anthropic subtracts `round(version × 6)` so newer Claude versions win;
-   OpenRouter `:free` variants get `-60` and Together `:free`/`-free` `-20`.
+   OpenRouter `:free` variants and Together `:free`/`-free` variants get `-200`,
+   a decisive bonus that outranks **every** paid model, including families
+   absent from the score table (unknown families start at 90). Live OpenRouter
+   lists paid Claude/GPT models first and free NVIDIA/Gemma/GLM models far
+   below; without this bonus the auto-pick chose a paid model that failed with
+   `402 Payment Required` on a key without credits.
 
 `pick_default` returns the first ranked model.
 
@@ -101,7 +106,18 @@ Params: `{provider, api_key?, base_url?}`.
   (`anthropic`, `openai`, `google`/`gemini`, `ollama`, `bedrock`, `codex`) →
   preset → `openai-compatible`.
 - Key precedence: `api_key` param → `providers.<provider>.api_key` → the
-  provider's env var → the encrypted free-tier vault (`QuotaRouter::resolve_provider_key`).
+  provider's env var (the configured `api_key_env`, else `<PROVIDER>_API_KEY`;
+  `google` and the quota catalog's `gemini` alias share credentials) → the
+  encrypted free-tier vault (`QuotaRouter::resolve_provider_key`).
+- Wrong-field self-repair: at gateway start, values that are API keys but sit in
+  `agent.model` or `providers.<name>.api_key_env` are moved into the matching
+  `providers.<name>.api_key`, the env field is restored to a valid variable name,
+  and a real model is selected (persisted catalog → live discovery → local
+  Ollama → OpenRouter's listed `auto` router). The previous file is kept as
+  `<config>.pre-repair.bak`; repair messages never contain key material.
+- Invalid values are rejected by `validate_config`: key-shaped model IDs (also in
+  `router.candidates`, `router.fallback`, `agents.model_aliases`), non-env
+  `api_key_env` values, and `api_key` values containing whitespace.
 
 Result: `{provider, base_url, api_format, models, recommended, count, source:"live"}`.
 The ranked list is cached in the router and persisted to
@@ -136,7 +152,7 @@ The key is never echoed back. Failed calls leave the config untouched.
 
 Both RPCs are live over `/ws` (`Method::ProvidersModels`,
 `Method::ProvidersAutoconfigure` in `waseemos-gateway/src/protocol.rs`,
-`LIVE_METHODS` length 55) and routed through `GatewayState::control_rpc`.
+`LIVE_METHODS` length 57) and routed through `GatewayState::control_rpc`.
 
 ## 4. Automatic model switching
 
@@ -146,11 +162,14 @@ Both RPCs are live over `/ws` (`Method::ProvidersModels`,
   `with_catalog(path)`; `cached_models(provider)` reads it back and
   `fallback_models(provider, exclude, limit)` returns up to `limit` qualified
   `provider/model` candidates other than the active model. **Free-tier models
-  fail over only to free-tier models:** when the excluded (active) model is a
+  are always tried first:** when the excluded (active) model is a
   provider-listed free model (`:free` on OpenRouter, `-free` on Together),
   `fallback_models` keeps only other free-tier models of that provider. A
   free key therefore never wanders into paid models, which would only fail with
   a misleading `402 requires more credits` and hide the real free-model error.
+  When the active model is a paid one, free-tier models of that provider come
+  first and the remaining ranked models follow, so a paid model that fails
+  with `402` on a low-balance key still falls back to a model that runs.
   The runtime builds the router with `<data_dir>/model-catalog.json`.
 - **Routed provider (`waseemos_providers::create_routed_provider`):** builds the
   primary provider (which must succeed) plus up to three distinct same-provider
@@ -159,16 +178,18 @@ Both RPCs are live over `/ws` (`Method::ProvidersModels`,
   `FailoverProvider` wraps them.
 - **Failover rule (`FailoverProvider::chat_stream`):** starts at the currently
   active candidate and, when a call fails **before streaming** with an error for
-  which `is_model_failover_error` is true — API errors 429, 402, 404, 400, 500,
-  502, 503, 504, 529 or messages containing `rate_limit`, `rate limit`,
+  which `is_model_failover_error` is true — HTTP status 429, 402, 404, 400, 500,
+  502, 503, 504 or 529 (matched on the status code inside `API error (<code> <reason>): …`) or messages
+  containing `rate_limit`, `rate limit`,
   `model_not_found`, `model not found`, `does not exist`, `is not supported`,
   `overloaded`, `temporarily unavailable`, `error sending request`, `connection
   refused`, `connection reset`, `timed out` — retries the next candidate. On
   success the active index moves to the candidate that served the request.
   Authentication failures (401/403 and auth messages) are never retried on
-  another model, and if every candidate fails the error is
-  `"<provider>: no model candidate could serve the request"` (or the single
-  candidate's own error).
+  another model. When every candidate of a multi-model route fails with a
+  retryable error the run reports
+  `"<provider>: no model candidate could serve the request"`; a single-model
+  route (or a non-retryable failure) surfaces that candidate's own error.
 - **Runtime (`runtime.rs`):** every run builds the routed provider with
   `fallback_models(&model.provider, &model.model, 3)`. After a successful run the
   provider outcome is recorded for the quota router and, when the active model
@@ -236,7 +257,7 @@ scroll inside their own bounded panel instead.
 | Overview | Compact hero (150 px wordmark), tighter metric stack, provider list and recent activity bounded to 90 px with internal scroll |
 | AI providers | Quick connect + live models grid and collapsed Advanced settings already fit exactly |
 | Free quota | Two-column vault/quota grid; opened by `#quota` deep link like every other tab |
-| Plugins | Install-from-directory and install-from-git forms sit side by side; installed plugin cards scroll inside a bounded column |
+| Plugins | One-click bundled pack catalog with a bounded scroll area above the installed cards; local-folder and Git forms live under a collapsed Advanced install disclosure |
 | Adapters & connections | Compact summary cards, 3-column catalog with all facts kept, catalog scrolls inside its bounded panel |
 | Automation / Workspace files / Activity | Already fit; unchanged |
 | Settings | Two-column layout (Gateway + Browser interface, Active configuration + Coding agent); raw configuration JSON bounded to 96 px with internal scroll; agent form uses 3 compact columns |
@@ -268,10 +289,18 @@ not stretch the page by the full sixteen-provider list (open page height
   encrypted vault when set through the Free quota page), are never returned by
   `providers.models`, `providers.autoconfigure` or `providers.list`, and are
   scrubbed from every discovery error message together with the URL.
+  `providers.list` reports `key_configured` and `key_source`
+  (`config`/`environment`/`vault`/`none`) truthfully, including vault keys.
+- The encrypted vault works without manual setup: `WASEEMOS_VAULT_PASSPHRASE`
+  wins when set, otherwise a random 256-bit passphrase is generated once into
+  `<data_dir>/vault.passphrase` with owner-only permissions (0600 on Unix).
 - The key is sent only to the base URL resolved for the selected/detected
   provider; `validate_endpoint` rejects plaintext non-loopback endpoints when
   credentials are involved.
-- Discovery requests are bounded to 8 seconds and error bodies to 200 bytes.
+- Discovery requests are bounded to 30 seconds and error bodies to 200 bytes;
+  the Web UI RPC client gives `providers.models` and `providers.autoconfigure` a
+  60 s idle deadline so large, slow model lists (OpenRouter's `/models` is
+  several hundred kilobytes) do not time out in the browser first.
 
 ## 7. Tests and evidence
 
@@ -288,8 +317,8 @@ not stretch the page by the full sixteen-provider list (open page height
   `providers.list` reflection, on-disk `agent.model`, explicit model selection,
   unknown model rejection, wrong-key rejection without config changes, empty
   key and unknown-provider errors.
-- `crates/waseemos-gateway/tests/protocol_sync.rs`: 55 live methods.
-- Node wiring tests in `scripts/tests/ui_control_wiring_test.mjs` (9 tests; 14
+- `crates/waseemos-gateway/tests/protocol_sync.rs`: 57 live methods.
+- Node wiring tests in `scripts/tests/ui_control_wiring_test.mjs` (11 tests; 16
   across the three Node suites) assert the Quick connect form, advanced field
   retention, the two RPC literals, the model-switch handlers, the hash deep-link
   and viewport-fit stylesheet contract, and the state-truthfulness contract

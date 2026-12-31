@@ -7,6 +7,21 @@ export function reconnectDelay(attempt, random = Math.random) {
   return base + Math.floor(Math.min(1, Math.max(0, random())) * 400);
 }
 
+/** Idle deadlines for slow control methods (live model discovery can take
+ *  tens of seconds on slow links; Git installs are bounded at 180 s server-side). */
+export const METHOD_IDLE_MS = {
+  "providers.autoconfigure": 60000,
+  "providers.models": 60000,
+  "quota.probe": 30000,
+  "plugins.install_git": 200000,
+  "plugins.update_git": 200000,
+};
+
+export function methodIdleMs(method, agentIdleMs) {
+  if (method === "agent.send") return agentIdleMs;
+  return METHOD_IDLE_MS[method] || 15000;
+}
+
 export class Gateway extends EventTarget {
   constructor() {
     super();
@@ -154,7 +169,7 @@ export class Gateway extends EventTarget {
     if (!socket || socket.readyState !== WebSocket.OPEN)
       return Promise.reject(Error("Gateway is disconnected"));
     const id = identifier();
-    const idleMs = method === "agent.send" ? this.agentIdleMs : 15000;
+    const idleMs = methodIdleMs(method, this.agentIdleMs);
     return new Promise((resolve, reject) => {
       const call = {
         id,

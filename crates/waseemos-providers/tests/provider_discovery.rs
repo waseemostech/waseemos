@@ -198,7 +198,14 @@ async fn routed_provider_fails_over_to_next_model_on_rate_limit() {
             if model == "model-a" {
                 return (
                     StatusCode::TOO_MANY_REQUESTS,
-                    Json(json!({"error": {"message": "rate_limit_exceeded"}})),
+                    Json(json!({"error": {"message": "slow down"}})),
+                )
+                    .into_response();
+            }
+            if model == "model-payment-a" || model == "model-payment-b" {
+                return (
+                    StatusCode::PAYMENT_REQUIRED,
+                    Json(json!({"error": {"message": "insufficient balance"}})),
                 )
                     .into_response();
             }
@@ -286,6 +293,29 @@ async fn routed_provider_fails_over_to_next_model_on_rate_limit() {
     assert!(error.to_string().contains("401"), "{error}");
     assert_eq!(active.current(), ModelId::new("groq", "model-unauthorized"));
 
+    // Every candidate fails with a payment error: the route reports that no
+    // candidate could serve the request instead of the last raw error.
+    let route = create_routed_provider(
+        &config,
+        &ModelId::new("groq", "model-payment-a"),
+        std::slice::from_ref(&ModelId::new("groq", "model-payment-b")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(route.candidate_count(), 2);
+    let provider = route.into_provider();
+    let error = provider
+        .chat_stream("system", &[ChatMessage::user("hello")], &[])
+        .await
+        .err()
+        .expect("every candidate fails with 402");
+    assert!(
+        error
+            .to_string()
+            .contains("no model candidate could serve the request"),
+        "{error}"
+    );
+
     server.abort();
 }
 
@@ -347,13 +377,17 @@ fn free_tier_models_only_fail_over_to_free_tier_models() {
             "openrouter/meta-llama/llama-3.3-70b-instruct:free",
         ]
     );
-    // A paid primary keeps the ranked order of every other model.
-    let paid = router.fallback_models("openrouter", "anthropic/claude-opus-4.1", 3);
+    // A paid primary falls back to the free-tier models first, then to the
+    // remaining ranked models: a paid model that fails with 402 on a key
+    // without credits must still reach a model that runs.
+    let paid = router.fallback_models("openrouter", "anthropic/claude-opus-4.1", 5);
     assert_eq!(
         paid.iter().map(ToString::to_string).collect::<Vec<_>>(),
         vec![
             "openrouter/nvidia/nemotron-3.5-lightning:free",
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+            "openrouter/meta-llama/llama-3.3-70b-instruct:free",
             "openrouter/openai/gpt-5-nano",
         ]
     );

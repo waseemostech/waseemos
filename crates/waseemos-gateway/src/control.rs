@@ -86,7 +86,7 @@ impl GatewayState {
                 let snapshots = self.quota.probe_all(&config).await?;
                 Ok(json!({"snapshots":snapshots}))
             }
-            "providers.list" => Ok(self.settings.provider_catalog().await),
+            "providers.list" => Ok(self.settings.provider_catalog(Some(&self.quota)).await),
             "providers.configure" => {
                 self.settings.configure_provider(params).await?;
                 Ok(json!({"saved":true,"applies_to":"next agent request"}))
@@ -98,6 +98,17 @@ impl GatewayState {
                     .await
             }
             "plugins.list" => self.plugins.list().await,
+            "plugins.catalog" => Ok(self.plugins.catalog().await),
+            "plugins.install_pack" => {
+                let name = params["name"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .ok_or_else(|| {
+                        WaseemError::Config("name must be a bundled pack name".into())
+                    })?;
+                self.plugins.install_bundled(name).await
+            }
             "plugins.install" => {
                 let path = params["path"]
                     .as_str()

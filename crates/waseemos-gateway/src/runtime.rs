@@ -89,10 +89,37 @@ impl GatewayState {
         Self::new_with_config_path(config, data_dir, None).await
     }
     pub async fn new_with_config_path(
-        config: WaseemosConfig,
+        mut config: WaseemosConfig,
         data_dir: PathBuf,
         config_path: Option<PathBuf>,
     ) -> Result<Arc<Self>, WaseemError> {
+        tokio::fs::create_dir_all(&data_dir).await?;
+        // The vault works out of the box: `WASEEMOS_VAULT_PASSPHRASE` when set,
+        // otherwise an owner-only local passphrase file in the data directory.
+        let quota = Arc::new(
+            waseemos_providers::quota::QuotaRouter::new(
+                waseemos_providers::quota::Vault::open_local(&data_dir)
+                    .unwrap_or_else(|_| waseemos_providers::quota::Vault::ephemeral()),
+            )?
+            .with_catalog(data_dir.join("model-catalog.json")),
+        );
+        // Self-repair values that were pasted into the wrong field (for example
+        // an API key in `agent.model` or `api_key_env`) before validating.
+        let repairs = crate::repair::repair_config(&mut config, &quota).await;
+        if !repairs.is_empty() {
+            for change in &repairs {
+                tracing::warn!(change = %change, "Repaired invalid configuration value");
+            }
+            if let Some(path) = &config_path {
+                if let Err(error) = crate::repair::persist_repair(path, &config) {
+                    tracing::warn!(
+                        %error,
+                        path = %path.display(),
+                        "Could not persist the repaired configuration file"
+                    );
+                }
+            }
+        }
         waseemos_config::validation::validate_config(&config).map_err(|errors| {
             WaseemError::Config(
                 errors
@@ -112,7 +139,6 @@ impl GatewayState {
             std::path::Path::new(&config.agents.defaults.workspace),
             config.browser.enabled,
         )?;
-        tokio::fs::create_dir_all(&data_dir).await?;
         let broadcast = Arc::new(crate::broadcast::BroadcastManager::new());
         let (approval_events_tx, mut approval_events_rx) =
             mpsc::unbounded_channel::<(String, serde_json::Value)>();
@@ -165,13 +191,6 @@ impl GatewayState {
             data_dir.join("webhooks.db"),
         )
         .await?;
-        let quota = Arc::new(
-            waseemos_providers::quota::QuotaRouter::new(
-                waseemos_providers::quota::Vault::from_env()
-                    .unwrap_or_else(|_| waseemos_providers::quota::Vault::ephemeral()),
-            )?
-            .with_catalog(data_dir.join("model-catalog.json")),
-        );
         let state = Arc::new_cyclic(move |weak: &std::sync::Weak<Self>| {
             let callback = weak.clone();
             let webhooks = webhook_receiver.with_delivery(Arc::new(move |session, prompt| {

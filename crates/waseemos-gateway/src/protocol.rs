@@ -93,6 +93,10 @@ pub enum Method {
     // Plugin packs (WorkBuddy-style skill bundles)
     #[serde(rename = "plugins.list")]
     PluginsList,
+    #[serde(rename = "plugins.catalog")]
+    PluginsCatalog,
+    #[serde(rename = "plugins.install_pack")]
+    PluginsInstallPack,
     #[serde(rename = "plugins.install")]
     PluginsInstall,
     #[serde(rename = "plugins.install_git")]
@@ -184,6 +188,8 @@ impl Method {
         Method::QuotaRemove,
         Method::QuotaProbe,
         Method::PluginsList,
+        Method::PluginsCatalog,
+        Method::PluginsInstallPack,
         Method::PluginsInstall,
         Method::PluginsInstallGit,
         Method::PluginsUpdateGit,
@@ -256,6 +262,8 @@ impl Method {
             Method::QuotaRemove => "quota.remove",
             Method::QuotaProbe => "quota.probe",
             Method::PluginsList => "plugins.list",
+            Method::PluginsCatalog => "plugins.catalog",
+            Method::PluginsInstallPack => "plugins.install_pack",
             Method::PluginsInstall => "plugins.install",
             Method::PluginsInstallGit => "plugins.install_git",
             Method::PluginsUpdateGit => "plugins.update_git",
@@ -317,6 +325,8 @@ impl Method {
             "quota.remove" => Some(Method::QuotaRemove),
             "quota.probe" => Some(Method::QuotaProbe),
             "plugins.list" => Some(Method::PluginsList),
+            "plugins.catalog" => Some(Method::PluginsCatalog),
+            "plugins.install_pack" => Some(Method::PluginsInstallPack),
             "plugins.install" => Some(Method::PluginsInstall),
             "plugins.install_git" => Some(Method::PluginsInstallGit),
             "plugins.update_git" => Some(Method::PluginsUpdateGit),
@@ -398,6 +408,8 @@ pub const LIVE_METHODS: &[&str] = &[
     "quota.remove",
     "quota.probe",
     "plugins.list",
+    "plugins.catalog",
+    "plugins.install_pack",
     "plugins.install",
     "plugins.install_git",
     "plugins.update_git",

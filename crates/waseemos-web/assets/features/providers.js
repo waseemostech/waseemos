@@ -15,6 +15,19 @@ let modelState = {
 };
 
 const MODEL_RENDER_LIMIT = 5;
+const KEY_PREFIXES = ["sk-proj-", "sk-svcacct-", "sk-admin-", "sk-ant-", "sk-or-v1-", "sk-or-", "sk-", "gsk_", "AIza", "csk-", "xai-", "tgp_v1_"];
+
+/** True when a value looks like a pasted provider API key, never a model ID. */
+export function looksLikeApiKey(value) {
+  const text = String(value || "").trim();
+  return text.length >= 8 && KEY_PREFIXES.some((prefix) => text.startsWith(prefix));
+}
+
+const KEY_SOURCE_LABEL = {
+  config: "saved in the configuration",
+  environment: "read from the environment variable",
+  vault: "stored in the encrypted local vault",
+};
 
 function activeProvider() {
   const name = catalog.model.includes("/") ? catalog.model.split("/")[0] : "";
@@ -43,11 +56,13 @@ function fill(row) {
   selected = row.name;
   $("provider-name-label").textContent = row.name.toUpperCase();
   $("provider-name").value = row.name;
-  $("provider-model").value = catalog.model.startsWith(row.name + "/")
-    ? catalog.model
-    : row.name + "/";
-  const models = new Set(row.models || []);
-  if (catalog.model.startsWith(row.name + "/")) models.add(catalog.model);
+  const activeModel =
+    catalog.model.startsWith(row.name + "/") && !looksLikeApiKey(catalog.model.slice(row.name.length + 1))
+      ? catalog.model
+      : "";
+  $("provider-model").value = activeModel || row.name + "/";
+  const models = new Set((row.models || []).filter((model) => !looksLikeApiKey(model)));
+  if (activeModel) models.add(activeModel);
   $("provider-model-options").replaceChildren(
     ...[...models].map((value) => node("option", { value })),
   );
@@ -62,7 +77,7 @@ function fill(row) {
         ? "Official Codex CLI account is signed in; requests use that account, no API key."
         : "No official Codex sign-in detected; use the Codex panel to sign in."
       : row.key_configured
-        ? "A saved or environment key is configured; its value stays private and is never shown."
+        ? `A key is configured (${KEY_SOURCE_LABEL[row.key_source] || "saved"}); its value stays private and is never shown.`
         : "No stored or environment key detected yet.";
   for (const id of ["provider-url", "provider-key", "provider-env", "provider-auth"])
     $(id).disabled = row.name === "bedrock" || row.name === "codex";
@@ -165,6 +180,7 @@ function renderSummary() {
 function renderModelActive() {
   const provider = activeProvider();
   const active = catalog.model || "Not configured";
+  const broken = active.includes("/") && looksLikeApiKey(active.slice(active.indexOf("/") + 1));
   const ready = Boolean(provider && (provider.key_configured || !provider.auth_required));
   $("model-active").replaceChildren(
     node(
@@ -174,8 +190,8 @@ function renderModelActive() {
       node("strong", { class: "model-active-id" }, active),
       node(
         "span",
-        { class: "tag " + (ready ? "positive" : "warn") },
-        ready ? "AUTO-SWITCH ON" : "NOT READY",
+        { class: "tag " + (broken ? "warn" : ready ? "positive" : "warn") },
+        broken ? "INVALID CONFIG" : ready ? "AUTO-SWITCH ON" : "NOT READY",
       ),
     ),
   );
@@ -395,9 +411,10 @@ export async function loadProviders({ skipModelRefresh = false } = {}) {
   $("model").value = catalog.model;
   const options = new Set([catalog.model]);
   for (const item of catalog.providers)
-    for (const model of item.models || []) options.add(model);
+    for (const model of item.models || [])
+      if (!looksLikeApiKey(model)) options.add(model);
   $("model-options").replaceChildren(
-    ...[...options].filter(Boolean).map((value) => node("option", { value })),
+    ...[...options].filter((value) => value && !looksLikeApiKey(value)).map((value) => node("option", { value })),
   );
   const row =
     catalog.providers.find((item) => item.name === selected) ||
@@ -553,6 +570,13 @@ export function initProviders(rpc) {
     const model = $("provider-model").value.trim();
     if (!/^[^/\s]+\/[^\s]+$/.test(model)) {
       toast("Enter the actual provider/model ID", true);
+      return;
+    }
+    if (looksLikeApiKey(model.slice(model.indexOf("/") + 1))) {
+      toast(
+        "That looks like an API key, not a model ID. Paste the key into the API key field.",
+        true,
+      );
       return;
     }
     const statusEl = $("provider-test-result");

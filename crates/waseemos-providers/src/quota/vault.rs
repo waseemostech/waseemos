@@ -122,6 +122,37 @@ impl Vault {
         Self::open(default_vault_path(), &passphrase)
     }
 
+    /// Open the vault in `data_dir` without manual setup.
+    ///
+    /// `WASEEMOS_VAULT_PASSPHRASE` wins when set. Otherwise a random 256-bit
+    /// passphrase is generated once and kept in `<data_dir>/vault.passphrase`
+    /// with owner-only permissions (0600 on Unix), so saving a key from the
+    /// Web UI works out of the box while the vault file stays encrypted.
+    pub fn open_local(data_dir: &Path) -> Result<Self, WaseemError> {
+        let env_passphrase = std::env::var(VAULT_PASSPHRASE_ENV).ok();
+        Self::open_local_with(data_dir, env_passphrase.as_deref())
+    }
+
+    fn open_local_with(data_dir: &Path, env_passphrase: Option<&str>) -> Result<Self, WaseemError> {
+        let vault_path = data_dir.join("free-tier-vault.json");
+        if let Some(passphrase) = env_passphrase.filter(|value| !value.trim().is_empty()) {
+            return Self::open(vault_path, passphrase);
+        }
+        let pass_path = data_dir.join("vault.passphrase");
+        let existing = std::fs::read_to_string(&pass_path).ok();
+        let passphrase = match existing.as_deref().map(str::trim) {
+            Some(value) if value.len() >= 32 => value.to_owned(),
+            _ => {
+                let mut bytes = [0u8; 32];
+                rand::thread_rng().fill_bytes(&mut bytes);
+                let generated = hex::encode(bytes);
+                write_private_file(&pass_path, generated.as_bytes())?;
+                generated
+            }
+        };
+        Self::open(vault_path, &passphrase)
+    }
+
     /// In-memory vault used when no passphrase is configured; writing keys is
     /// refused by `QuotaRouter::set_key` until the passphrase env var is set.
     pub fn ephemeral() -> Self {
@@ -241,6 +272,37 @@ pub fn default_vault_path() -> PathBuf {
     waseemos_config::paths::waseemos_home().join("free-tier-vault.json")
 }
 
+/// Atomically write an owner-only file (0600 on Unix; inherited directory ACLs on Windows).
+fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), WaseemError> {
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| WaseemError::Config(format!("Failed to create private file: {error}")))?;
+    temporary
+        .write_all(contents)
+        .and_then(|()| temporary.write_all(b"\n"))
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|error| WaseemError::Config(format!("Failed to write private file: {error}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(temporary.path(), std::fs::Permissions::from_mode(0o600))
+            .map_err(|error| {
+                WaseemError::Config(format!(
+                    "Failed to restrict private file permissions: {error}"
+                ))
+            })?;
+    }
+    temporary.persist(path).map_err(|error| {
+        WaseemError::Config(format!("Failed to persist private file: {}", error.error))
+    })?;
+    Ok(())
+}
+
 pub fn validate_provider_name(name: &str) -> Result<(), WaseemError> {
     let valid = (1..=64).contains(&name.len())
         && name
@@ -313,6 +375,33 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].provider, "groq");
         assert!(!entries[0].key_id.contains("canary"));
+    }
+
+    #[test]
+    fn local_vault_works_without_manual_passphrase_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::open_local_with(dir.path(), None).unwrap();
+        assert!(vault.is_writable());
+        vault
+            .set("openrouter", "sk-or-v1-canary-secret-123456")
+            .unwrap();
+        vault.save().unwrap();
+        let passphrase = std::fs::read_to_string(dir.path().join("vault.passphrase")).unwrap();
+        assert!(passphrase.trim().len() >= 32);
+        let raw = std::fs::read_to_string(dir.path().join("free-tier-vault.json")).unwrap();
+        assert!(!raw.contains("sk-or-v1-canary-secret-123456"));
+        let reopened = Vault::open_local_with(dir.path(), None).unwrap();
+        assert_eq!(
+            reopened.get("openrouter"),
+            Some("sk-or-v1-canary-secret-123456")
+        );
+        // An explicit environment passphrase takes precedence, so it cannot
+        // silently decrypt a vault created with the local passphrase file.
+        assert!(Vault::open_local_with(dir.path(), Some("explicit passphrase")).is_err());
+        let fresh = tempfile::tempdir().unwrap();
+        let explicit = Vault::open_local_with(fresh.path(), Some("explicit passphrase")).unwrap();
+        assert!(explicit.is_writable());
+        assert!(!fresh.path().join("vault.passphrase").exists());
     }
 
     #[test]
