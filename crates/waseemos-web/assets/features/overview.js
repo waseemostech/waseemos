@@ -151,14 +151,24 @@ export function renderProviderSummary(catalog) {
         ),
         node(
           "span",
-          { class: "tag neutral" },
+          {
+            class:
+              "tag " +
+              (row.selected
+                ? "accent"
+                : row.key_configured
+                  ? "positive"
+                  : !row.auth_required
+                    ? "neutral"
+                    : "warn"),
+          },
           row.selected
-            ? "SELECTED"
+            ? "ACTIVE"
             : row.key_configured
-              ? "KEY CONFIGURED"
+              ? "KEY SET"
               : !row.auth_required
-                ? "NO KEY REQUIRED"
-                : "SETUP NEEDED",
+                ? "NO KEY NEEDED"
+                : "KEY NEEDED",
         ),
       ),
     ),

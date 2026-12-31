@@ -3,7 +3,11 @@ use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::PathBuf};
 use tokio::sync::Mutex;
 use waseemos_config::{schema::ProviderConfig, WaseemosConfig};
-use waseemos_types::WaseemError;
+use waseemos_providers::{discovery, quota::QuotaRouter};
+use waseemos_types::{
+    model::{ModelId, ProviderKind},
+    WaseemError,
+};
 
 pub struct RuntimeSettings {
     config: Mutex<WaseemosConfig>,
@@ -144,6 +148,225 @@ impl RuntimeSettings {
         *current = updated;
         Ok(true)
     }
+    /// Persist a new default model (`agent.model`) after an automatic failover.
+    pub async fn set_model(&self, model: &str) -> Result<(), WaseemError> {
+        let model = model.trim();
+        if ModelId::parse(model).is_none() {
+            return Err(WaseemError::Config(
+                "Use provider/model for the selected model".into(),
+            ));
+        }
+        let mut current = self.config.lock().await;
+        if current.agent.model == model {
+            return Ok(());
+        }
+        let mut updated = current.clone();
+        updated.agent.model = model.to_owned();
+        self.persist(&updated, true, false).await?;
+        *current = updated;
+        Ok(())
+    }
+
+    /// Resolve provider details for live model discovery without persisting.
+    fn discovery_target(
+        config: &WaseemosConfig,
+        provider: &str,
+        base_url_override: Option<&str>,
+    ) -> Result<(String, ProviderKind), WaseemError> {
+        let preset = discovery::preset(provider);
+        let configured = config.providers.get(provider);
+        let base_url = base_url_override
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .or_else(|| configured.and_then(|entry| entry.base_url.clone()))
+            .or_else(|| preset.map(|item| item.base_url.to_owned()))
+            .ok_or_else(|| {
+                WaseemError::Config(format!(
+                    "Unknown provider '{provider}': choose a known provider or configure providers.{provider}.base_url first"
+                ))
+            })?;
+        let format = configured
+            .and_then(|entry| entry.api_format)
+            .unwrap_or_else(|| match provider {
+                "anthropic" => ProviderKind::Anthropic,
+                "openai" => ProviderKind::OpenAiResponses,
+                "google" | "gemini" => ProviderKind::Google,
+                "ollama" => ProviderKind::Ollama,
+                "bedrock" => ProviderKind::Bedrock,
+                "codex" => ProviderKind::Codex,
+                _ => preset
+                    .map(|item| item.api_format)
+                    .unwrap_or(ProviderKind::OpenAiCompatible),
+            });
+        Ok((base_url, format))
+    }
+
+    /// `providers.models`: fetch the live model list for one provider and
+    /// remember it for automatic model failover. Never returns the key.
+    pub async fn provider_models(
+        &self,
+        params: &Value,
+        quota: &QuotaRouter,
+    ) -> Result<Value, WaseemError> {
+        let provider = params["provider"]
+            .as_str()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| WaseemError::Config("provider is required".into()))?;
+        let config = self.snapshot().await;
+        let (base_url, format) =
+            Self::discovery_target(&config, provider, params["base_url"].as_str())?;
+        let api_key = params["api_key"]
+            .as_str()
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .or_else(|| quota.resolve_provider_key(&config, provider));
+        let models =
+            discovery::fetch_models(provider, &base_url, format, api_key.as_deref()).await?;
+        quota.cache_models(provider, &models);
+        let recommended = discovery::pick_default(&models);
+        Ok(json!({
+            "provider": provider,
+            "base_url": base_url,
+            "api_format": format,
+            "models": models,
+            "recommended": recommended,
+            "count": models.len(),
+            "source": "live",
+        }))
+    }
+
+    /// `providers.autoconfigure`: configure a provider from an API key alone.
+    ///
+    /// Detects the provider from the key shape (or accepts an explicit
+    /// `provider`), fills base URL / wire protocol / env var from the preset,
+    /// verifies the key against the provider's own model-list endpoint, picks
+    /// the best (or requested) live model and persists `agent.model`.
+    pub async fn autoconfigure_provider(
+        &self,
+        params: &Value,
+        quota: &QuotaRouter,
+    ) -> Result<Value, WaseemError> {
+        let api_key = params["api_key"]
+            .as_str()
+            .map(str::trim)
+            .unwrap_or_default()
+            .to_owned();
+        if api_key.len() > 4096 || api_key.chars().any(char::is_whitespace) {
+            return Err(WaseemError::Config(
+                "API key must be a single line without spaces".into(),
+            ));
+        }
+        let requested_provider = params["provider"]
+            .as_str()
+            .map(str::trim)
+            .filter(|name| !name.is_empty() && *name != "auto");
+        let preset = match requested_provider {
+            Some(name) => discovery::preset(name).ok_or_else(|| {
+                WaseemError::Config(format!(
+                    "Unknown provider '{name}': use a supported provider or the Advanced section for a custom endpoint"
+                ))
+            })?,
+            None => {
+                if api_key.is_empty() {
+                    return Err(WaseemError::Config(
+                        "Paste an API key to connect a provider".into(),
+                    ));
+                }
+                discovery::detect_preset(&api_key).ok_or_else(|| {
+                    WaseemError::Config(
+                        "Could not detect the provider from this key shape. Pick the provider explicitly or use Advanced settings."
+                            .into(),
+                    )
+                })?
+            }
+        };
+        if preset.auth_required && api_key.is_empty() {
+            return Err(WaseemError::Config(format!(
+                "Paste your {} API key to connect",
+                preset.label
+            )));
+        }
+        let base_url = params["base_url"]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| preset.base_url.to_owned());
+        waseemos_providers::factory::validate_endpoint(
+            &base_url,
+            !api_key.is_empty() || preset.auth_required,
+        )?;
+        let key_option = (!api_key.is_empty()).then_some(api_key.as_str());
+        let models =
+            discovery::fetch_models(preset.name, &base_url, preset.api_format, key_option).await?;
+        let explicit_model = params["model"]
+            .as_str()
+            .map(str::trim)
+            .filter(|model| !model.is_empty());
+        let chosen = match explicit_model {
+            Some(model) => {
+                if !models.iter().any(|item| item == model) {
+                    return Err(WaseemError::Config(format!(
+                        "Model '{model}' is not in the live {} model list ({} models available)",
+                        preset.label,
+                        models.len()
+                    )));
+                }
+                model.to_owned()
+            }
+            None => discovery::pick_default(&models).ok_or_else(|| {
+                WaseemError::Config(format!("{} returned no usable chat models", preset.label))
+            })?,
+        };
+        let mut current = self.config.lock().await;
+        let mut updated = current.clone();
+        let mut value = serde_json::to_value(
+            updated
+                .providers
+                .get(preset.name)
+                .cloned()
+                .unwrap_or_default(),
+        )?;
+        value["api_key"] = json!(api_key);
+        value["base_url"] = json!(base_url);
+        value["api_format"] = serde_json::to_value(preset.api_format)?;
+        value["api_key_env"] = json!(preset.api_key_env);
+        value["auth_required"] = json!(preset.auth_required);
+        let provider: ProviderConfig = serde_json::from_value(value)?;
+        updated.providers.insert(preset.name.into(), provider);
+        let qualified = format!("{}/{}", preset.name, chosen);
+        updated.agent.model = qualified.clone();
+        waseemos_config::validation::validate_config(&updated).map_err(|errors| {
+            WaseemError::Config(
+                errors
+                    .into_iter()
+                    .map(|error| error.to_string())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        })?;
+        self.persist(&updated, true, false).await?;
+        *current = updated;
+        drop(current);
+        quota.cache_models(preset.name, &models);
+        Ok(json!({
+            "saved": true,
+            "provider": preset.name,
+            "label": preset.label,
+            "base_url": base_url,
+            "api_format": preset.api_format,
+            "model": qualified,
+            "model_source": if explicit_model.is_some() { "requested" } else { "auto" },
+            "recommended": discovery::pick_default(&models),
+            "models": models,
+            "count": models.len(),
+            "applies_to": "next agent request",
+        }))
+    }
+
     pub async fn configure_provider(&self, params: &Value) -> Result<(), WaseemError> {
         let name = params["name"]
             .as_str()

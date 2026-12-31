@@ -161,3 +161,163 @@ test("Web UI, CLI and TUI RPC literals exist in the gateway protocol", async () 
   assert.equal(unknown.length, 0, `unimplemented gateway RPCs: ${unknown.join(", ")}`);
   assert.ok(methods.size >= 30, `expected a meaningful traced RPC surface, found ${methods.size}`);
 });
+
+function elementById(id) {
+  const start = html.indexOf(`id="${id}"`);
+  assert.ok(start >= 0, `missing element #${id}`);
+  return html.slice(start);
+}
+
+test("one-key provider flow asks only for an API key; manual fields stay in Advanced", () => {
+  const quickStart = html.indexOf('id="quick-form"');
+  const quickEnd = html.indexOf("</form>", quickStart);
+  assert.ok(quickStart >= 0 && quickEnd > quickStart, "quick-connect form is missing");
+  const quickForm = html.slice(quickStart, quickEnd);
+  assert.match(quickForm, /id="quick-api-key"/, "quick form needs the API key input");
+  assert.match(quickForm, /id="quick-provider"/, "quick form needs the provider selector");
+  assert.match(quickForm, /id="quick-connect-button"[^>]*type="submit"|type="submit"[^>]*id="quick-connect-button"/);
+  for (const manual of ["provider-url", "provider-model", "provider-env", "provider-format", "provider-auth"]) {
+    assert.ok(
+      !quickForm.includes(`id="${manual}"`),
+      `manual field #${manual} must not be required in the quick-connect form`,
+    );
+  }
+  assert.match(html, /<option value="auto">Auto-detect from key/, "provider selector must default to auto-detect");
+  const advancedStart = html.indexOf('<details class="panel advanced-panel" id="advanced-settings"');
+  assert.ok(advancedStart >= 0, "advanced settings must be a collapsed <details> panel");
+  const advanced = html.slice(advancedStart, html.indexOf("</details>", advancedStart));
+  for (const legacy of [
+    "provider-form",
+    "provider-name",
+    "provider-model",
+    "provider-url",
+    "provider-format",
+    "provider-env",
+    "provider-key",
+    "provider-auth",
+    "test-provider",
+    "key-state",
+  ]) {
+    assert.ok(advanced.includes(`id="${legacy}"`), `advanced settings lost #${legacy}`);
+  }
+  assert.match(advanced, /<form id="provider-form">/, "advanced editor keeps the provider form");
+  assert.ok(
+    html.includes('id="model-panel"') &&
+      html.includes('id="model-list"') &&
+      html.includes('id="model-search"') &&
+      html.includes('id="models-refresh"') &&
+      html.includes('id="model-active"'),
+    "live model panel controls are incomplete",
+  );
+  assert.ok(html.includes('id="provider-summary-strip"'), "summary strip is missing");
+  assert.ok(
+    html.indexOf('id="advanced-settings"') > html.indexOf('id="quick-connect"'),
+    "Advanced settings must come after Quick connect",
+  );
+});
+
+test("providers script wires autoconfigure, live models and model switching", () => {
+  const providers = js.slice(js.indexOf("initProviders"));
+  assert.ok(js.includes('gateway.request("providers.autoconfigure"'), "quick connect must call providers.autoconfigure");
+  assert.ok(js.includes('gateway.request("providers.models"'), "live model panel must call providers.models");
+  assert.match(js, /\$\("quick-form"\)\.onsubmit\s*=/, "quick form submit handler is missing");
+  assert.match(js, /\$\("models-refresh"\)\.onclick\s*=/, "model refresh handler is missing");
+  assert.match(js, /\$\("model-search"\)\.oninput\s*=/, "model filter handler is missing");
+  assert.match(js, /\$\("new-provider"\)\.onclick\s*=/, "custom endpoint handler is missing");
+  assert.match(js, /\$\("provider-form"\)\.onsubmit\s*=/, "advanced provider form handler is missing");
+  assert.ok(providers.length > 0, "initProviders export not found");
+  const switchBody = js.slice(js.indexOf("async function switchModel"));
+  assert.match(switchBody, /gateway\.request\("providers\.configure"/, "model switching must persist through providers.configure");
+  assert.match(switchBody, /model:\s*qualified/, "model switching must send the selected provider/model");
+  for (const status of ["positive", "warn", "neutral", "accent"])
+    assert.ok(js.includes(`"${status}"`), `status pill class ${status} is unused`);
+  assert.match(elementById("quick-connect"), /Paste your API key/);
+  assert.match(elementById("quick-connect"), /quick-hints/, "quick connect should show the automatic steps");
+  const advancedBlock = html.slice(html.indexOf('id="advanced-settings"'), html.indexOf("</details>", html.indexOf('id="advanced-settings"')));
+  assert.ok(advancedBlock.includes('id="codex-panel"'), "Codex account card belongs in Advanced settings");
+});
+
+test("one-key provider styles and readable form controls are defined", async () => {
+  const design = await readFile(join(assets, "styles/design.css"), "utf8");
+  for (const selector of [
+    ".summary-strip",
+    ".summary-chip",
+    ".quick-grid",
+    ".quick-connect",
+    ".quick-form",
+    ".quick-steps",
+    ".quick-result.success",
+    ".quick-result.error",
+    ".model-panel",
+    ".model-active-card",
+    ".model-toolbar",
+    ".model-row",
+    ".advanced-panel > summary",
+    ".advanced-layout",
+    ".provider-card-text",
+    ".form-field",
+    ".field-label",
+    ".field-help",
+    ".tag.positive",
+    ".tag.warn",
+    ".tag.accent",
+    ".tag.neutral",
+  ]) {
+    assert.ok(design.includes(selector), `design.css is missing ${selector}`);
+  }
+  assert.match(design, /input,\s*select,\s*textarea\s*\{[^}]*font-size:\s*14px/s, "form controls must render at 14px");
+  assert.match(design, /\.field-help\s*\{[^}]*color:\s*var\(--muted\)/s, "help text must use the muted contrast token");
+  assert.match(design, /@media \(max-width: 1100px\)[\s\S]*\.quick-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/, "quick grid must collapse below 1100px");
+  assert.match(design, /@media \(max-width: 760px\)[\s\S]*\.model-row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/, "model rows must reflow on mobile");
+  const base = await readFile(join(assets, "styles/base.css"), "utf8");
+  assert.ok(base.includes("--muted:") && base.includes("--faint:"), "contrast tokens are missing");
+});
+
+test("every tab opens from a hash deep link and fits a laptop viewport without page scroll", async () => {
+  const app = await readFile(join(assets, "app.js"), "utf8");
+  const views = await readdir(join(assets, "features"));
+  assert.ok(views.includes("quota.js"), "quota feature must exist");
+  const deepLink = app.match(/if \(\s*\[([^\]]+)\]\.includes\(requested\)/s);
+  assert.ok(deepLink, "app.js must map hash deep links to views");
+  for (const view of [
+    "overview",
+    "chat",
+    "providers",
+    "quota",
+    "plugins",
+    "adapters",
+    "automation",
+    "files",
+    "activity",
+    "settings",
+  ]) {
+    assert.ok(deepLink[1].includes(`"${view}"`), `hash deep link is missing the ${view} view`);
+  }
+  const design = await readFile(join(assets, "styles/design.css"), "utf8");
+  assert.match(
+    design,
+    /\.session-history\s*\{[^}]*min-height:\s*0/s,
+    "sidebar chat history must shrink instead of clipping the runtime status block",
+  );
+  assert.match(
+    design,
+    /\[data-page="overview"\] \.provider-list\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto/s,
+    "overview provider list must scroll inside its own panel",
+  );
+  assert.match(
+    design,
+    /\[data-page="adapters"\] \.adapter-grid\s*\{[^}]*max-height:\s*calc\(100dvh[^}]*overflow-y:\s*auto/s,
+    "adapter catalog must scroll inside its own panel",
+  );
+  assert.match(
+    design,
+    /\[data-page="settings"\] \.config-view\s*\{[^}]*max-height:\s*\d+px/s,
+    "raw configuration view must be height-bounded",
+  );
+  assert.match(
+    design,
+    /\.quick-hints li::before\s*\{[^}]*content:\s*"\\2713"/s,
+    "quick-connect hint checkmark must be the real check glyph",
+  );
+  assert.ok(!design.includes("\u00b9" + "3"), "mojibake glyph must not remain in the stylesheet");
+});

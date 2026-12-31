@@ -165,10 +165,13 @@ impl GatewayState {
             data_dir.join("webhooks.db"),
         )
         .await?;
-        let quota = Arc::new(waseemos_providers::quota::QuotaRouter::new(
-            waseemos_providers::quota::Vault::from_env()
-                .unwrap_or_else(|_| waseemos_providers::quota::Vault::ephemeral()),
-        )?);
+        let quota = Arc::new(
+            waseemos_providers::quota::QuotaRouter::new(
+                waseemos_providers::quota::Vault::from_env()
+                    .unwrap_or_else(|_| waseemos_providers::quota::Vault::ephemeral()),
+            )?
+            .with_catalog(data_dir.join("model-catalog.json")),
+        );
         let state = Arc::new_cyclic(move |weak: &std::sync::Weak<Self>| {
             let callback = weak.clone();
             let webhooks = webhook_receiver.with_delivery(Arc::new(move |session, prompt| {
@@ -717,6 +720,9 @@ impl GatewayState {
         let config = self.settings.snapshot().await;
         let entry = self.sessions.get(id).await;
         let provider_key;
+        let explicit_request_model = model.is_some();
+        let route_primary;
+        let route_active;
         let (mut working, provider, requested, was_interrupted) = {
             let session = entry.lock().await;
             let requested = model
@@ -749,8 +755,17 @@ impl GatewayState {
             provider_config.agent.thinking = thinking
                 .or(session.thinking_level)
                 .or(provider_config.agent.thinking);
-            let provider = waseemos_providers::create_provider(&provider_config, &model).await?;
-            provider_key = provider.provider_name().to_owned();
+            // Automatic model switching: when the active model is rate-limited,
+            // removed or the provider returns a retryable failure, try the next
+            // ranked model of the same provider from the live model catalog.
+            let fallbacks = self.quota.fallback_models(&model.provider, &model.model, 3);
+            let routed =
+                waseemos_providers::create_routed_provider(&provider_config, &model, &fallbacks)
+                    .await?;
+            provider_key = model.provider.clone();
+            route_primary = model.clone();
+            route_active = routed.active_handle();
+            let provider = routed.into_provider();
             let mut working = session.clone();
             let was_interrupted = working.interrupted;
             working.model = Some(model.to_string());
@@ -910,6 +925,22 @@ impl GatewayState {
                 self.quota
                     .record_outcome(&provider_key, Some(200), None)
                     .await;
+                let served = route_active.current();
+                if served != route_primary && !explicit_request_model {
+                    match self.settings.set_model(&served.to_string()).await {
+                        Ok(()) => tracing::info!(
+                            from = %route_primary,
+                            to = %served,
+                            "Automatic model switch persisted"
+                        ),
+                        Err(error) => tracing::warn!(
+                            %error,
+                            from = %route_primary,
+                            to = %served,
+                            "Automatic model switch could not be persisted"
+                        ),
+                    }
+                }
             }
             Err(error) => {
                 let text = error.to_string();

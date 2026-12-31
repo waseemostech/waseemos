@@ -392,126 +392,217 @@
             </div>
           </section>
           <section data-page="providers" class="page">
-            <div class="page-heading">
+            <div class="page-heading providers-heading">
               <div>
-                <div class="eyebrow">MODEL CONNECTIONS</div>
-                <h1>Your choice of intelligence.</h1>
-                <p>
-                  Use local models or connect your own provider credentials.
-                </p>
+                <h1>One key. Everything else is automatic.</h1>
               </div>
-              <button class="button secondary" id="new-provider">
+              <button class="button secondary" id="new-provider" type="button">
                 ＋ Custom endpoint
               </button>
             </div>
-            <div class="provider-layout">
-              <div id="provider-cards" class="provider-cards"></div>
-              <article class="panel provider-editor">
-                <div class="panel-heading">
-                  PROVIDER CONFIGURATION
-                  <span class="tag neutral" id="provider-name-label"
-                    >SELECT A PROVIDER</span
-                  >
-                </div>
-                <form id="provider-form">
-                  <label
-                    >Provider identifier<input
-                      id="provider-name"
-                      required
-                      autocomplete="off"
-                      pattern="(?:[A-Za-z0-9_]|-)+" /></label
-                  ><label
-                    >Model ID<input
-                      id="provider-model"
-                      required
-                      placeholder="provider/model"
-                      list="provider-model-options" /></label
-                  ><label
-                    >API base URL<input
-                      id="provider-url"
-                      placeholder="https://…"
-                      type="url"
-                  /></label>
-                  <div class="form-columns">
-                    <label
-                      >Wire protocol<select id="provider-format">
-                        <option value="openai-responses">
-                          OpenAI Responses
-                        </option>
-                        <option value="openai">Chat Completions</option>
-                        <option value="openai-compatible">
-                          OpenAI compatible
-                        </option>
-                        <option value="anthropic">Anthropic Messages</option>
-                        <option value="google">Google Gemini</option>
-                        <option value="ollama">Ollama native</option>
-                        <option value="bedrock">AWS Bedrock</option>
-                        <option value="codex">Codex official CLI</option>
-                      </select></label
-                    ><label
-                      >Key environment variable<input
-                        id="provider-env"
-                        autocomplete="off"
-                        placeholder="PROVIDER_API_KEY"
-                    /></label>
+            <div id="provider-summary-strip" class="summary-strip" aria-live="polite"></div>
+            <div class="quick-grid">
+              <div class="quick-column">
+                <article class="panel quick-connect" id="quick-connect">
+                  <div class="panel-heading">
+                    QUICK CONNECT
+                    <span class="tag accent" id="quick-badge">API KEY ONLY</span>
                   </div>
-                  <label
-                    >API key
-                    <span id="key-state" class="subtle"
-                      >Saved keys are never returned to the browser</span
-                    ><input
-                      id="provider-key"
-                      type="password"
-                      autocomplete="new-password"
-                      placeholder="Leave blank to keep the saved key" /></label
-                  ><label class="checkbox-label"
-                    ><input id="provider-auth" type="checkbox" /> Authentication
-                    required</label
-                  >
-                  <div class="form-actions">
-                    <button class="button" type="submit">Save connection</button
-                    ><button
-                      class="button secondary"
-                      type="button"
-                      id="test-provider"
-                    >
-                      Test with real model
+                  <form id="quick-form" class="quick-form">
+                    <div class="form-field">
+                      <label class="field-label" for="quick-provider">Provider</label>
+                      <select id="quick-provider" aria-describedby="quick-provider-note">
+                        <option value="auto">Auto-detect from key (recommended)</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic Claude</option>
+                        <option value="google">Google Gemini</option>
+                        <option value="groq">GroqCloud</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="cerebras">Cerebras</option>
+                        <option value="deepseek">DeepSeek</option>
+                        <option value="mistral">Mistral AI</option>
+                        <option value="together">Together AI</option>
+                        <option value="xai">xAI Grok</option>
+                        <option value="lmstudio">LM Studio (local)</option>
+                        <option value="ollama">Ollama (local)</option>
+                      </select>
+                      <span class="field-help" id="quick-provider-note">
+                        Auto-detect reads the key prefix (sk-or-v1-, gsk_, AIza, csk-, …).
+                      </span>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="quick-api-key">API key</label>
+                      <input
+                        id="quick-api-key"
+                        type="password"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        placeholder="Paste your API key"
+                        required
+                      />
+                      <span class="field-help" id="quick-key-note">
+                        Stored locally; sent only to the selected provider.
+                      </span>
+                    </div>
+                    <div class="form-actions quick-actions">
+                      <button class="button quick-submit" type="submit" id="quick-connect-button">
+                        Connect &amp; auto-configure
+                      </button>
+                      <span class="field-help" id="quick-status" role="status" aria-live="polite"></span>
+                    </div>
+                  </form>
+                  <ul class="quick-hints" id="quick-hints" aria-label="What happens automatically">
+                    <li>Provider detected from the key shape</li>
+                    <li>Key verified and live model list fetched</li>
+                    <li>Best model selected, automatic failover armed</li>
+                  </ul>
+                  <ol id="quick-steps" class="quick-steps" hidden></ol>
+                  <div id="quick-result" class="quick-result" role="status" aria-live="polite" hidden></div>
+                </article>
+              </div>
+              <div class="quick-column">
+                <article class="panel model-panel" id="model-panel">
+                  <div class="panel-heading">
+                    LIVE MODELS
+                    <span class="tag neutral" id="model-panel-count">NOT LOADED</span>
+                  </div>
+                  <div id="model-active" class="model-active"></div>
+                  <div class="model-toolbar">
+                    <input
+                      id="model-search"
+                      type="search"
+                      placeholder="Filter models…"
+                      autocomplete="off"
+                      aria-label="Filter models"
+                    />
+                    <button class="button secondary small" type="button" id="models-refresh">
+                      ↻ Refresh list
                     </button>
                   </div>
-                  <p class="field-note" id="provider-test-result" role="status">
-                    Runs in a temporary test session; does not change your current chat or draft.
+                  <div id="model-list" class="model-list"></div>
+                  <p class="field-note" id="model-note">
+                    Live from the provider's API. Rate-limited models switch automatically.
                   </p>
-                  <p class="field-note">
-                    Provider settings apply to subsequent requests. A successful
-                    model call verifies access; a stored key alone does not.
-                  </p>
-                </form>
-              </article>
+                </article>
+              </div>
             </div>
-            <article class="panel login-panel">
-              <div>
-                <div class="eyebrow">OFFICIAL ACCOUNT SIGN-IN</div>
-                <h3>Codex / ChatGPT</h3>
-                <p id="codex-state">
-                  Check the installed official Codex client and its actual login
-                  state.
+            <details class="panel advanced-panel" id="advanced-settings">
+              <summary>
+                <span class="advanced-title">Advanced settings</span>
+                <span class="advanced-subtitle">Custom endpoints, self-hosted servers, manual model ID and wire protocol</span>
+              </summary>
+              <article class="panel login-panel advanced-codex" id="codex-panel">
+                <div>
+                  <div class="eyebrow">OFFICIAL ACCOUNT SIGN-IN</div>
+                  <h3>Codex / ChatGPT</h3>
+                  <p id="codex-state">
+                    Check the installed official Codex client and its actual login
+                    state.
+                  </p>
+                </div>
+                <div class="form-actions">
+                  <button id="codex-status" class="button secondary" type="button">
+                    Check status</button
+                  ><button id="codex-login" class="button" type="button">
+                    Sign in with browser ↗
+                  </button>
+                </div>
+                <p class="field-note">
+                  Uses the official Codex CLI and your ChatGPT sign-in — no API
+                  key. After signing in, pick the codex provider in Advanced settings.
                 </p>
+              </article>
+              <div class="provider-layout advanced-layout">
+                <div id="provider-cards" class="provider-cards"></div>
+                <article class="panel provider-editor">
+                  <div class="panel-heading">
+                    PROVIDER CONFIGURATION
+                    <span class="tag neutral" id="provider-name-label"
+                      >SELECT A PROVIDER</span
+                    >
+                  </div>
+                  <form id="provider-form">
+                    <div class="form-field">
+                      <label class="field-label" for="provider-name">Provider identifier</label>
+                      <input
+                        id="provider-name"
+                        required
+                        autocomplete="off"
+                        pattern="(?:[A-Za-z0-9_]|-)+"
+                        aria-describedby="provider-name-help"
+                      />
+                      <span class="field-help" id="provider-name-help">Lowercase identifier used in model IDs, e.g. groq or my-server.</span>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="provider-model">Model ID</label>
+                      <input
+                        id="provider-model"
+                        required
+                        placeholder="provider/model"
+                        list="provider-model-options"
+                        aria-describedby="provider-model-help"
+                      />
+                      <span class="field-help" id="provider-model-help">Qualified provider/model. Prefer Quick connect to pick this automatically.</span>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="provider-url">API base URL</label>
+                      <input id="provider-url" placeholder="https://…" type="url" />
+                      <span class="field-help">Filled automatically for known providers; required for custom endpoints.</span>
+                    </div>
+                    <div class="form-columns">
+                      <div class="form-field">
+                        <label class="field-label" for="provider-format">Wire protocol</label>
+                        <select id="provider-format">
+                          <option value="openai-responses">OpenAI Responses</option>
+                          <option value="openai">Chat Completions</option>
+                          <option value="openai-compatible">OpenAI compatible</option>
+                          <option value="anthropic">Anthropic Messages</option>
+                          <option value="google">Google Gemini</option>
+                          <option value="ollama">Ollama native</option>
+                          <option value="bedrock">AWS Bedrock</option>
+                          <option value="codex">Codex official CLI</option>
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label class="field-label" for="provider-env">Key environment variable</label>
+                        <input
+                          id="provider-env"
+                          autocomplete="off"
+                          placeholder="PROVIDER_API_KEY"
+                        />
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="provider-key">API key</label>
+                      <input
+                        id="provider-key"
+                        type="password"
+                        autocomplete="new-password"
+                        placeholder="Leave blank to keep the saved key"
+                        aria-describedby="key-state"
+                      />
+                      <span id="key-state" class="field-help">Saved keys are never returned to the browser.</span>
+                    </div>
+                    <label class="checkbox-label">
+                      <input id="provider-auth" type="checkbox" /> Authentication required
+                    </label>
+                    <div class="form-actions">
+                      <button class="button" type="submit">Save connection</button>
+                      <button class="button secondary" type="button" id="test-provider">
+                        Test with real model
+                      </button>
+                    </div>
+                    <p class="field-note" id="provider-test-result" role="status">
+                      Runs in a temporary test session; does not change your current chat or draft.
+                    </p>
+                    <p class="field-note">
+                      Provider settings apply to subsequent requests. A successful
+                      model call verifies access; a stored key alone does not.
+                    </p>
+                  </form>
+                </article>
               </div>
-              <div class="form-actions">
-                <button id="codex-status" class="button secondary">
-                  Check status</button
-                ><button id="codex-login" class="button">
-                  Sign in with browser ↗
-                </button>
-              </div>
-              <p class="field-note">
-                Codex runs through the installed official CLI using your
-                ChatGPT account sign-in. After signing in, select the codex
-                provider above and enter a model ID your account supports.
-                Qwen is available through local models and supported APIs.
-                Gemini uses your API credentials.
-              </p>
-            </article>
+            </details>
           </section>
           <section data-page="quota" class="page">
             <div class="page-heading">
@@ -798,10 +889,8 @@ Connect to load the actual redacted configuration.</pre
                 <form id="agent-form" class="agent-form">
                   <label
                     >Computer access<select id="agent-access">
-                      <option value="full">
-                        Full host · current Windows user
-                      </option>
-                      <option value="workspace">Workspace file scope</option>
+                      <option value="full">Full host</option>
+                      <option value="workspace">Workspace only</option>
                     </select></label
                   >
                   <label
@@ -855,13 +944,10 @@ Connect to load the actual redacted configuration.</pre
                     Browser automation</label
                   >
                   <p class="field-note">
-                    Full host enables file and native Windows desktop tools
-                    under your user account. Workspace scope limits file tools
-                    and command working directories; shell commands retain your
-                    OS permissions. Provider reasoning and model limits vary.
-                    Input budgeting is approximate; configure the model server's
-                    context separately. Provider-specific request options can
-                    override the default output limit.
+                    Full host enables file and Windows desktop tools under your
+                    user account. Workspace scope limits file tools and command
+                    working directories. Provider limits vary; input budgeting
+                    is approximate.
                   </p>
                   <div class="form-actions">
                     <button id="agent-save" type="submit" class="button">

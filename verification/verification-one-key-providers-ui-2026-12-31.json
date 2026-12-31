@@ -1,0 +1,62 @@
+{
+  "id": "W-P2-11",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "One-key provider onboarding: key-shape provider detection, live model discovery and deterministic ranking, providers.models and providers.autoconfigure RPCs, automatic same-provider model failover with persisted model catalog, Web UI rebuild (Quick connect, Live models, Advanced settings) with visual refresh, and a laptop-viewport fit pass across every tab",
+  "summary": "The user supplies only an API key. The gateway detects the provider from the key prefix, fills base URL / wire protocol / env var / auth flag from PROVIDER_PRESETS, verifies the key against the provider's own model-list endpoint, ranks the returned chat models deterministically (never inventing model IDs), persists the provider config and agent.model, and caches the catalog in model-catalog.json. At run time create_routed_provider wraps the active model with up to three same-provider fallbacks (FailoverProvider) that retry pre-stream 429/402/404/model-400/5xx/transport failures and never retry 401/403; a successful failover is persisted to agent.model unless the request pinned an explicit model. The Web UI was rebuilt around a single API-key Quick connect card, a Live models panel with one-click switching and a collapsed Advanced settings disclosure, then a viewport-fit pass made all ten tabs open fully inside a 1366x768 laptop viewport (verified live against a running gateway via Edge CDP at 1366x768, 1280x720 and 1342x676) with unbounded lists scrolling inside bounded panels.",
+  "components": [
+    "crates/waseemos-providers/src/discovery.rs — PROVIDER_PRESETS (12 providers), detect_preset longest-prefix detection, fetch_models against official endpoints with 8 s timeout and secret-scrubbed bounded errors, is_chat_model filter, deterministic rank_models/pick_default; 5 unit tests",
+    "crates/waseemos-providers/src/factory.rs — create_routed_provider, FailoverProvider, is_model_failover_error",
+    "crates/waseemos-providers/src/quota/router.rs — model catalog cache, persisted model-catalog.json, fallback_models, provider key resolution",
+    "crates/waseemos-gateway/src/protocol.rs + control.rs + ws_handler.rs + settings.rs + runtime.rs — providers.models and providers.autoconfigure RPCs (55 live WS methods), set_model persistence, routed provider construction",
+    "crates/waseemos-web/assets/features/providers.js + index.html + styles/base.css + styles/design.css — Quick connect, Live models, Advanced settings, visual refresh and viewport-fit pass",
+    "crates/waseemos-web/assets/app.js — #quota hash deep link fix",
+    "crates/waseemos-web/assets/features/overview.js + quota.js — semantic status pills",
+    "scripts/tests/ui_control_wiring_test.mjs — one-key flow, RPC literal, hash deep-link and viewport-fit stylesheet contract tests",
+    "docs/one-key-providers.md, README.md, WORK.md, STATUS.md, TASK.md"
+  ],
+  "verification": {
+    "cargo_fmt_all_check": "exit 0",
+    "cargo_clippy_workspace_all_targets_all_features_D_warnings": "exit 0, 0 warnings (41.43 s)",
+    "cargo_test_workspace_all_targets_locked": "exit 0, 68 suites, 428 passed / 0 failed / 7 ignored, 0 warnings",
+    "python_verify_docs": "exit 0, 34 files, 124 relative links, 55 live WS methods, 1 open backlog item, 15 pinned workflow actions, 39 organized JSON evidence files",
+    "python_check_deps": "exit 0, 18 crates, 0 unused dependency findings",
+    "python_unittest_discover": "18 tests, OK",
+    "node_test_web_ui_and_control_wiring_and_connectivity": "13 tests, 0 failed",
+    "git_diff_check": "exit 0",
+    "cargo_test_providers_discovery_unit": "cargo test -p waseemos-providers --lib --offline -> 5 discovery tests passed (key-prefix detection, preset completeness, payload parsing per protocol, chat filtering/ranking, official endpoint paths)",
+    "cargo_test_provider_discovery": "cargo test -p waseemos-providers --test provider_discovery --offline -> 3 passed / 0 failed (MOCK loopback fixtures: Groq/Google/Anthropic/Ollama model lists with real auth headers, 401 scrubbing with canary key, 429 failover to next model with active-model tracking, 401 not retried, catalog persistence/reload)",
+    "cargo_test_providers_auto": "cargo test -p waseemos-gateway --test providers_auto --offline -> 1 passed / 0 failed (real /ws gateway + MOCK /v1/models: auto-detect, persistence, explicit model, unknown model/key errors, empty key, unknown provider, no key leakage)",
+    "cargo_test_protocol_sync": "cargo test -p waseemos-gateway --test protocol_sync --offline -> 3 passed / 0 failed (55 live WS methods)",
+    "live_ui_laptop_viewport_fit": {
+      "method": "Running gateway (target/debug/waseemos.exe gateway --config configs/local-apis.json) with a temporary WASEEMOS_HOME, real Web UI assets served on disk, headless Microsoft Edge via CDP; each tab opened by hash deep link, waited for body[data-connected=true], measured main.scrollHeight vs main.clientHeight and horizontal overflow of every element in the active page, then captured a screenshot",
+      "viewport_1366x768": {
+        "chat": "708/708 fits, 0 horizontal overflow",
+        "overview": "673/673 fits, page 573, 0 horizontal overflow",
+        "providers": "673/673 fits, page 550, 0 horizontal overflow",
+        "quota": "673/673 fits, page 514, 0 horizontal overflow",
+        "plugins": "673/673 fits, page 431, 0 horizontal overflow",
+        "adapters": "673/673 fits, page 671, 0 horizontal overflow (catalog scrolls inside its panel)",
+        "automation": "673/673 fits, page 217, 0 horizontal overflow",
+        "files": "673/673 fits, page 510, 0 horizontal overflow",
+        "activity": "673/673 fits, page 241, 0 horizontal overflow",
+        "settings": "673/673 fits, page 575, 0 horizontal overflow"
+      },
+      "viewport_1280x720": "all 10 tabs fit (mainScrollHeight == mainClientHeight), 0 horizontal overflow",
+      "stricter_1342x676": "all 10 tabs fit after the pass (before it: overview 655/581, settings 736/581, plugins 691/581, adapters 2913/581, sidebar chat list clipped)",
+      "themes_checked": "dark and light at 1366x768 (providers, settings, overview re-measured in light: all fit, 0 overflow)"
+    },
+    "ui_defects_fixed_during_pass": [
+      "Free quota tab could not be opened from a #quota hash deep link (view list omitted quota) — fixed in app.js",
+      "Sidebar chat list pushed the runtime status block below the fold — chat list now shrinks (min-height: 0) and scrolls internally",
+      "Quick connect hint checkmark rendered as mojibake (CSS content \"¹3\") — replaced with the real glyph escape \\2713",
+      "Settings Computer access select truncated its option text — options shortened to Full host / Workspace only with the explanation in the field note",
+      "Plugins plugin-root path tag overlapped the INSTALL FROM PUBLIC GIT heading — heading wraps and the tag breaks inside its column",
+      "Overview provider list, recent activity, adapter catalog and raw configuration JSON were unbounded page height — now bounded panels with internal scroll"
+    ]
+  },
+  "still_open": [
+    "Live external provider calls (real OpenAI/Anthropic/Groq/Gemini/OpenRouter keys, live Ollama) are not exercised by the MOCK fixtures; the viewport check used a loopback gateway with local provider config only.",
+    "W-P2-06 remaining external acceptance matrix (live Ollama tool-call, live hosted providers, messaging channels, Docker Compose, live transcription, macOS runner)"
+  ]
+}

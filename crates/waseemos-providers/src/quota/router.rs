@@ -27,6 +27,10 @@ pub struct QuotaRouter {
     client: reqwest::Client,
     snapshots: tokio::sync::RwLock<BTreeMap<String, QuotaSnapshot>>,
     cooldowns: tokio::sync::RwLock<BTreeMap<String, u64>>,
+    /// Live model lists fetched from provider APIs (best-first), persisted to
+    /// `model-catalog.json` so automatic model failover survives a restart.
+    models: Mutex<BTreeMap<String, Vec<String>>>,
+    catalog_path: Option<std::path::PathBuf>,
 }
 
 fn now_secs() -> u64 {
@@ -43,7 +47,83 @@ impl QuotaRouter {
             client: probe::http_client()?,
             snapshots: tokio::sync::RwLock::new(BTreeMap::new()),
             cooldowns: tokio::sync::RwLock::new(BTreeMap::new()),
+            models: Mutex::new(BTreeMap::new()),
+            catalog_path: None,
         })
+    }
+
+    /// Load a persisted model catalog from `path` and persist future updates there.
+    pub fn with_catalog(mut self, path: std::path::PathBuf) -> Self {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(loaded) = serde_json::from_str::<BTreeMap<String, Vec<String>>>(&text) {
+                *self
+                    .models
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = loaded;
+            }
+        }
+        self.catalog_path = Some(path);
+        self
+    }
+
+    fn persist_catalog(&self, catalog: &BTreeMap<String, Vec<String>>) {
+        let Some(path) = &self.catalog_path else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let Ok(text) = serde_json::to_string_pretty(catalog) else {
+            return;
+        };
+        let temporary = path.with_extension("json.tmp");
+        if std::fs::write(&temporary, text).is_ok() {
+            let _ = std::fs::rename(&temporary, path);
+        }
+    }
+
+    /// Resolve an API key for `provider` from config, environment or vault.
+    pub fn resolve_provider_key(&self, config: &WaseemosConfig, provider: &str) -> Option<String> {
+        self.resolve_key(config, provider)
+    }
+
+    /// Remember the live model list fetched for a provider (best-first order).
+    pub fn cache_models(&self, provider: &str, models: &[String]) {
+        let mut catalog = self
+            .models
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        catalog.insert(provider.to_owned(), models.to_vec());
+        self.persist_catalog(&catalog);
+    }
+
+    /// Models last fetched for `provider` (best-first); empty when unknown.
+    pub fn cached_models(&self, provider: &str) -> Vec<String> {
+        self.models
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(provider)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Up to `limit` fallback models for `provider`, excluding `exclude`.
+    pub fn fallback_models(&self, provider: &str, exclude: &str, limit: usize) -> Vec<ModelId> {
+        let catalog = self
+            .models
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        catalog
+            .get(provider)
+            .map(|models| {
+                models
+                    .iter()
+                    .filter(|model| model.as_str() != exclude)
+                    .take(limit)
+                    .map(|model| ModelId::new(provider, model.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn vault_entries(&self) -> Vec<VaultEntry> {

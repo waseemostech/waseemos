@@ -51,9 +51,9 @@ select:focus-visible {
   --panel-raised: #f0edf1;
   --border: #c7c4d7;
   --line: #e4e0eb;
-  --text: #1b1b1e;
-  --muted: #464554;
-  --faint: #666577;
+  --text: #17171c;
+  --muted: #3f3e4f;
+  --faint: #5a596d;
   --accent: #2a14b4;
   --on-accent: #ffffff;
   --selected: #e9e5fb;
@@ -83,9 +83,9 @@ select:focus-visible {
   --panel-raised: #2a2a2d;
   --border: #464554;
   --line: #353438;
-  --text: #e4e1e6;
-  --muted: #c7c4d7;
-  --faint: #aaa8b8;
+  --text: #eae7f0;
+  --muted: #cbc8db;
+  --faint: #b0aec2;
   --accent: #c3c0ff;
   --on-accent: #1f00a4;
   --selected: #2d2a45;

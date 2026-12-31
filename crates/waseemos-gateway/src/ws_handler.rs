@@ -480,6 +480,8 @@ pub async fn dispatch(
         | Method::WebUiSet
         | Method::ProvidersList
         | Method::ProvidersConfigure
+        | Method::ProvidersModels
+        | Method::ProvidersAutoconfigure
         | Method::QuotaList
         | Method::QuotaSet
         | Method::QuotaRemove

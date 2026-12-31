@@ -91,6 +91,12 @@ impl GatewayState {
                 self.settings.configure_provider(params).await?;
                 Ok(json!({"saved":true,"applies_to":"next agent request"}))
             }
+            "providers.models" => self.settings.provider_models(params, &self.quota).await,
+            "providers.autoconfigure" => {
+                self.settings
+                    .autoconfigure_provider(params, &self.quota)
+                    .await
+            }
             "plugins.list" => self.plugins.list().await,
             "plugins.install" => {
                 let path = params["path"]

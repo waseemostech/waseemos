@@ -74,6 +74,10 @@ pub enum Method {
     ProvidersList,
     #[serde(rename = "providers.configure")]
     ProvidersConfigure,
+    #[serde(rename = "providers.models")]
+    ProvidersModels,
+    #[serde(rename = "providers.autoconfigure")]
+    ProvidersAutoconfigure,
     #[serde(rename = "auth.status")]
     AuthStatus,
     #[serde(rename = "auth.login")]
@@ -171,6 +175,8 @@ impl Method {
         Method::ConfigGet,
         Method::ProvidersList,
         Method::ProvidersConfigure,
+        Method::ProvidersModels,
+        Method::ProvidersAutoconfigure,
         Method::AuthStatus,
         Method::AuthLogin,
         Method::QuotaList,
@@ -241,6 +247,8 @@ impl Method {
             Method::ConfigGet => "config.get",
             Method::ProvidersList => "providers.list",
             Method::ProvidersConfigure => "providers.configure",
+            Method::ProvidersModels => "providers.models",
+            Method::ProvidersAutoconfigure => "providers.autoconfigure",
             Method::AuthStatus => "auth.status",
             Method::AuthLogin => "auth.login",
             Method::QuotaList => "quota.list",
@@ -300,6 +308,8 @@ impl Method {
             "config.get" => Some(Method::ConfigGet),
             "providers.list" => Some(Method::ProvidersList),
             "providers.configure" => Some(Method::ProvidersConfigure),
+            "providers.models" => Some(Method::ProvidersModels),
+            "providers.autoconfigure" => Some(Method::ProvidersAutoconfigure),
             "auth.status" => Some(Method::AuthStatus),
             "auth.login" => Some(Method::AuthLogin),
             "quota.list" => Some(Method::QuotaList),
@@ -379,6 +389,8 @@ pub const LIVE_METHODS: &[&str] = &[
     "config.get",
     "providers.list",
     "providers.configure",
+    "providers.models",
+    "providers.autoconfigure",
     "auth.status",
     "auth.login",
     "quota.list",

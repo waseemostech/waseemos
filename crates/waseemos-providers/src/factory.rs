@@ -368,6 +368,224 @@ pub async fn create_provider(
     }
 }
 
+/// A primary provider plus transparent same-provider model failover.
+///
+/// `ProviderRoute::provider` can be handed to the agent runner. When the
+/// primary model call fails before any stream is produced (rate limit, model
+/// removed, payment required, provider 5xx or transport error), the wrapper
+/// retries the next available model of the same provider and remembers which
+/// model served the request, so the runtime can persist the automatic switch.
+pub struct ProviderRoute {
+    provider: Box<dyn AiProvider>,
+    candidates: Vec<ModelId>,
+    active: std::sync::Arc<std::sync::Mutex<usize>>,
+}
+
+/// Handle to the model that most recently served a route; cloneable so the
+/// runtime can read it after the provider was moved into the agent runner.
+#[derive(Clone)]
+pub struct ActiveModel {
+    candidates: Vec<ModelId>,
+    active: std::sync::Arc<std::sync::Mutex<usize>>,
+}
+
+impl ActiveModel {
+    pub fn current(&self) -> ModelId {
+        let index = *self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.candidates
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| self.candidates[0].clone())
+    }
+}
+
+impl ProviderRoute {
+    /// Model that served the latest successful call (primary until a failover).
+    pub fn active_model(&self) -> ModelId {
+        let index = *self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.candidates
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| self.candidates[0].clone())
+    }
+
+    /// Cloneable handle for reading the active model after moving the provider.
+    pub fn active_handle(&self) -> ActiveModel {
+        ActiveModel {
+            candidates: self.candidates.clone(),
+            active: self.active.clone(),
+        }
+    }
+
+    /// Number of models this route can try (primary plus fallbacks).
+    pub fn candidate_count(&self) -> usize {
+        self.candidates.len()
+    }
+
+    pub fn into_provider(self) -> Box<dyn AiProvider> {
+        self.provider
+    }
+}
+
+/// Build a provider route for `primary` with up to three fallback models of
+/// the same provider. The primary provider must construct successfully;
+/// unusable fallbacks are skipped.
+pub async fn create_routed_provider(
+    config: &WaseemosConfig,
+    primary: &ModelId,
+    fallbacks: &[ModelId],
+) -> Result<ProviderRoute, WaseemError> {
+    let primary_provider = create_provider(config, primary).await?;
+    let mut providers: Vec<Box<dyn AiProvider>> = vec![primary_provider];
+    let mut candidates: Vec<ModelId> = vec![primary.clone()];
+    for candidate in fallbacks {
+        if providers.len() >= 4 {
+            break;
+        }
+        if candidate == primary || candidates.contains(candidate) {
+            continue;
+        }
+        if let Ok(provider) = create_provider(config, candidate).await {
+            providers.push(provider);
+            candidates.push(candidate.clone());
+        }
+    }
+    let active = std::sync::Arc::new(std::sync::Mutex::new(0));
+    if providers.len() == 1 {
+        let provider = providers.pop().expect("primary provider");
+        return Ok(ProviderRoute {
+            provider,
+            candidates,
+            active,
+        });
+    }
+    let provider: Box<dyn AiProvider> = Box::new(FailoverProvider {
+        providers,
+        active: active.clone(),
+    });
+    Ok(ProviderRoute {
+        provider,
+        candidates,
+        active,
+    })
+}
+
+/// True when a provider call failed for a reason another model of the same
+/// provider may not share (rate limit, model removal, payment required,
+/// upstream outage, transport failure). Authentication failures are excluded.
+pub fn is_model_failover_error(error: &WaseemError) -> bool {
+    let text = error.to_string().to_ascii_lowercase();
+    if [
+        "api error (429)",
+        "api error (402)",
+        "api error (404)",
+        "api error (400)",
+        "api error (500)",
+        "api error (502)",
+        "api error (503)",
+        "api error (504)",
+        "api error (529)",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker))
+    {
+        return true;
+    }
+    [
+        "rate_limit",
+        "rate limit",
+        "model_not_found",
+        "model not found",
+        "does not exist",
+        "is not supported",
+        "overloaded",
+        "temporarily unavailable",
+        "error sending request",
+        "connection refused",
+        "connection reset",
+        "timed out",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker))
+}
+
+struct FailoverProvider {
+    providers: Vec<Box<dyn AiProvider>>,
+    active: std::sync::Arc<std::sync::Mutex<usize>>,
+}
+
+impl FailoverProvider {
+    fn active_index(&self) -> usize {
+        *self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[async_trait::async_trait]
+impl AiProvider for FailoverProvider {
+    async fn chat_stream(
+        &self,
+        system_prompt: &str,
+        messages: &[waseemos_types::message::ChatMessage],
+        tools: &[waseemos_types::tool::ToolDefinition],
+    ) -> Result<
+        std::pin::Pin<
+            Box<
+                dyn futures_util::Stream<
+                        Item = Result<waseemos_types::tool::StreamChunk, WaseemError>,
+                    > + Send,
+            >,
+        >,
+        WaseemError,
+    > {
+        let start = self.active_index().min(self.providers.len() - 1);
+        for index in start..self.providers.len() {
+            match self.providers[index]
+                .chat_stream(system_prompt, messages, tools)
+                .await
+            {
+                Ok(stream) => {
+                    if index != start {
+                        *self
+                            .active
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner()) = index;
+                    }
+                    return Ok(stream);
+                }
+                Err(error) => {
+                    let can_retry =
+                        index + 1 < self.providers.len() && is_model_failover_error(&error);
+                    if !can_retry {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        Err(WaseemError::Provider {
+            provider: self.providers[start].provider_name().to_owned(),
+            message: "no model candidate could serve the request".into(),
+        })
+    }
+
+    fn provider_name(&self) -> &str {
+        // Every candidate belongs to the same provider prefix.
+        self.providers[0].provider_name()
+    }
+
+    fn model_id(&self) -> &str {
+        self.providers[0].model_id()
+    }
+}
+
 struct NamedProvider {
     name: String,
     inner: Box<dyn AiProvider>,

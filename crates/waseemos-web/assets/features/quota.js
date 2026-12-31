@@ -40,7 +40,19 @@ function render() {
       "div",
       { class: "quota-row" },
       node("div", { class: "quota-name" }, item.label),
-      node("span", { class: "tag " + (status === "healthy" ? "positive" : "neutral") }, STATUS_LABEL[status] || status),
+      node(
+        "span",
+        {
+          class:
+            "tag " +
+            (status === "healthy"
+              ? "positive"
+              : status === "no_key"
+                ? "neutral"
+                : "warn"),
+        },
+        STATUS_LABEL[status] || status,
+      ),
       node("div", { class: "quota-meta" }, snapshot ? quotaText(snapshot) : hasKey ? "Not probed yet" : "Add a key to probe"),
       node(
         "div",

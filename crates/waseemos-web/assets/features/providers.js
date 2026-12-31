@@ -1,9 +1,44 @@
 import { $, node, toast, identifier } from "../core/dom.js";
 import { state, log } from "../core/state.js";
 import { renderProviderSummary } from "./overview.js";
-let gateway,
-  catalog = { providers: [], model: "" },
-  selected = "";
+
+let gateway;
+let catalog = { providers: [], model: "" };
+let selected = "";
+let modelState = {
+  provider: "",
+  models: [],
+  recommended: "",
+  source: "",
+  error: "",
+  loading: false,
+};
+
+const MODEL_RENDER_LIMIT = 5;
+
+function activeProvider() {
+  const name = catalog.model.includes("/") ? catalog.model.split("/")[0] : "";
+  return (
+    catalog.providers.find((row) => row.name === name) ||
+    catalog.providers.find((row) => row.selected) ||
+    null
+  );
+}
+
+function providerName(provider) {
+  return catalog.providers.find((row) => row.name === provider)?.name || provider;
+}
+
+function statusTag(row) {
+  if (row.name === "codex")
+    return row.account_signed_in
+      ? { text: "SIGNED IN", cls: "positive" }
+      : { text: "SIGN-IN REQUIRED", cls: "warn" };
+  if (row.key_configured) return { text: "KEY SET", cls: "positive" };
+  if (!row.auth_required) return { text: "LOCAL / CLI", cls: "neutral" };
+  return { text: "API KEY", cls: "warn" };
+}
+
 function fill(row) {
   selected = row.name;
   $("provider-name-label").textContent = row.name.toUpperCase();
@@ -24,59 +59,318 @@ function fill(row) {
   $("key-state").textContent =
     row.name === "codex"
       ? row.account_signed_in
-        ? "Official Codex CLI account is signed in; requests use that account, no API key"
-        : "No official Codex sign-in detected; use the Codex panel below to sign in"
+        ? "Official Codex CLI account is signed in; requests use that account, no API key."
+        : "No official Codex sign-in detected; use the Codex panel to sign in."
       : row.key_configured
-        ? "A saved or environment key is configured; its value stays private"
-        : "No stored or environment key detected";
-  for (const id of [
-    "provider-url",
-    "provider-key",
-    "provider-env",
-    "provider-auth",
-  ])
+        ? "A saved or environment key is configured; its value stays private and is never shown."
+        : "No stored or environment key detected yet.";
+  for (const id of ["provider-url", "provider-key", "provider-env", "provider-auth"])
     $(id).disabled = row.name === "bedrock" || row.name === "codex";
   renderCards();
+  if (modelState.provider !== row.name) {
+    const listed = (row.models || [])
+      .filter((model) => model.startsWith(row.name + "/"))
+      .map((model) => model.slice(row.name.length + 1));
+    modelState = {
+      provider: row.name,
+      models: listed,
+      recommended: listed[0] || "",
+      source: listed.length ? "catalog" : "",
+      error: "",
+      loading: false,
+    };
+    renderModelPanel();
+  }
 }
+
 function renderCards() {
   $("provider-cards").replaceChildren(
-    ...catalog.providers.map((row) =>
-      node(
+    ...catalog.providers.map((row) => {
+      const tag = statusTag(row);
+      return node(
         "button",
         {
           class: "provider-card" + (row.name === selected ? " active" : ""),
           type: "button",
-          onclick: () => fill(row),
+          onclick: () => {
+            fill(row);
+            if (
+              row.name !== "codex" &&
+              row.name !== "bedrock" &&
+              (row.key_configured || !row.auth_required)
+            )
+              refreshModels(row.name, { silent: true });
+          },
         },
+        node("span", { class: "provider-icon" }, row.name.slice(0, 2).toUpperCase()),
         node(
           "span",
-          { class: "provider-icon" },
-          row.name.slice(0, 2).toUpperCase(),
-        ),
-        node(
-          "span",
-          {},
+          { class: "provider-card-text" },
           node("strong", {}, row.name),
           node("small", {}, row.api_format),
         ),
-        node(
-          "span",
-          { class: "tag neutral" },
-          row.name === "codex"
-            ? row.account_signed_in
-              ? "SIGNED IN"
-              : "SIGN-IN REQUIRED"
-            : row.key_configured
-              ? "KEY SET"
-              : !row.auth_required
-                ? "LOCAL / CLI"
-                : "API KEY",
-        ),
+        node("span", { class: "tag " + tag.cls }, tag.text),
+      );
+    }),
+  );
+}
+
+function renderSummary() {
+  const active = catalog.model || "Not configured";
+  const ready = catalog.providers.filter(
+    (row) => row.key_configured || !row.auth_required,
+  ).length;
+  const connected = catalog.providers.filter((row) => row.key_configured).length;
+  $("provider-summary-strip").replaceChildren(
+    node(
+      "div",
+      { class: "summary-chip" },
+      node("span", { class: "summary-chip-label" }, "ACTIVE MODEL"),
+      node("strong", {}, active),
+    ),
+    node(
+      "div",
+      { class: "summary-chip" },
+      node("span", { class: "summary-chip-label" }, "KEYS CONFIGURED"),
+      node("strong", {}, String(connected)),
+    ),
+    node(
+      "div",
+      { class: "summary-chip" },
+      node("span", { class: "summary-chip-label" }, "READY PROVIDERS"),
+      node("strong", {}, String(ready)),
+    ),
+    node(
+      "div",
+      { class: "summary-chip" },
+      node("span", { class: "summary-chip-label" }, "AUTO MODEL SWITCH"),
+      node("strong", {}, "On · live model list"),
+    ),
+  );
+}
+
+function renderModelActive() {
+  const provider = activeProvider();
+  const active = catalog.model || "Not configured";
+  const ready = Boolean(provider && (provider.key_configured || !provider.auth_required));
+  $("model-active").replaceChildren(
+    node(
+      "div",
+      { class: "model-active-card" },
+      node("span", { class: "model-active-label" }, "ACTIVE MODEL"),
+      node("strong", { class: "model-active-id" }, active),
+      node(
+        "span",
+        { class: "tag " + (ready ? "positive" : "warn") },
+        ready ? "AUTO-SWITCH ON" : "NOT READY",
       ),
     ),
   );
 }
-export async function loadProviders() {
+
+function renderModelList() {
+  const provider = modelState.provider || activeProvider()?.name || "";
+  const query = ($("model-search").value || "").trim().toLowerCase();
+  const count = $("model-panel-count");
+  if (modelState.loading) {
+    count.textContent = "LOADING…";
+    count.className = "tag neutral";
+  } else if (modelState.models.length) {
+    count.textContent = `${modelState.models.length} LIVE MODELS`;
+    count.className = "tag positive";
+  } else if (modelState.error) {
+    count.textContent = "UNAVAILABLE";
+    count.className = "tag warn";
+  } else {
+    count.textContent = "NOT LOADED";
+    count.className = "tag neutral";
+  }
+  if (modelState.loading && !modelState.models.length) {
+    $("model-list").replaceChildren(
+      node("p", { class: "empty-note" }, `Loading live models for ${providerName(provider)}…`),
+    );
+    return;
+  }
+  if (modelState.error && !modelState.models.length) {
+    $("model-list").replaceChildren(
+      node("p", { class: "empty-note model-error" }, modelState.error),
+    );
+    return;
+  }
+  if (!modelState.models.length) {
+    $("model-list").replaceChildren(
+      node(
+        "p",
+        { class: "empty-note" },
+        "No live model list loaded yet. Connect a provider with your API key to fetch it.",
+      ),
+    );
+    return;
+  }
+  const filtered = modelState.models.filter((model) =>
+    model.toLowerCase().includes(query),
+  );
+  const shown = filtered.slice(0, MODEL_RENDER_LIMIT);
+  const rows = shown.map((model) => {
+    const qualified = `${provider}/${model}`;
+    const isActive = qualified === catalog.model;
+    const isRecommended = model === modelState.recommended;
+    return node(
+      "div",
+      { class: "model-row" + (isActive ? " active" : "") },
+      node("div", { class: "model-id" }, node("strong", {}, model)),
+      node(
+        "div",
+        { class: "model-badges" },
+        isActive ? node("span", { class: "tag positive" }, "ACTIVE") : null,
+        isRecommended && !isActive
+          ? node("span", { class: "tag accent" }, "RECOMMENDED")
+          : null,
+      ),
+      node(
+        "button",
+        {
+          type: "button",
+          class: "button secondary small",
+          disabled: isActive || state.busy ? "disabled" : false,
+          onclick: () => switchModel(qualified),
+        },
+        isActive ? "In use" : "Use model",
+      ),
+    );
+  });
+  if (filtered.length > shown.length) {
+    count.textContent = `${shown.length} OF ${filtered.length} MODELS`;
+    count.className = "tag neutral";
+  }
+  const children = [...rows];
+  if (!filtered.length) {
+    children.push(
+      node("p", { class: "empty-note" }, `No model matches "${query}".`),
+    );
+  }
+  $("model-list").replaceChildren(...children);
+}
+
+function renderModelPanel() {
+  renderModelActive();
+  renderModelList();
+}
+
+async function refreshModels(provider, { silent = false } = {}) {
+  if (!gateway?.ready || !provider) return;
+  if (provider === "codex" || provider === "bedrock") {
+    modelState = {
+      provider,
+      models: [],
+      recommended: "",
+      source: "",
+      error:
+        provider === "codex"
+          ? "Codex uses your signed-in ChatGPT account models. Sign in below, then pick a model in Advanced settings."
+          : "Bedrock uses AWS CLI model IDs. Configure it in Advanced settings.",
+      loading: false,
+    };
+    renderModelPanel();
+    return;
+  }
+  if (modelState.provider === provider && modelState.loading) return;
+  modelState = { ...modelState, provider, loading: true, error: "" };
+  renderModelPanel();
+  try {
+    const result = await gateway.request("providers.models", { provider });
+    if (modelState.provider !== provider) return;
+    modelState = {
+      provider,
+      models: result.models || [],
+      recommended: result.recommended || "",
+      source: result.source || "live",
+      error: "",
+      loading: false,
+    };
+    renderModelPanel();
+    if (!silent)
+      log(`Fetched ${modelState.models.length} live models for ${provider}`);
+  } catch (error) {
+    if (modelState.provider !== provider) return;
+    modelState = {
+      provider,
+      models: [],
+      recommended: "",
+      source: "",
+      error: error.message,
+      loading: false,
+    };
+    renderModelPanel();
+    if (!silent) toast(error.message, true);
+  }
+}
+
+async function switchModel(qualified) {
+  if (!gateway.ready || state.busy) {
+    toast("Connect the gateway and wait for the current run to finish", true);
+    return;
+  }
+  const provider = qualified.split("/")[0];
+  try {
+    await gateway.request("providers.configure", {
+      name: provider,
+      provider: {},
+      model: qualified,
+    });
+    toast(`Active model switched to ${qualified}`);
+    log(`Active model switched: ${qualified}`);
+    await loadProviders({ skipModelRefresh: true });
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+function renderQuickSuccess(result) {
+  const steps = [
+    [
+      "Provider detected",
+      `${result.label || result.provider} (${result.provider}) · ${result.base_url}`,
+    ],
+    [
+      "Key verified & models fetched",
+      `${result.count} live chat models from the provider's own API`,
+    ],
+    [
+      result.model_source === "requested"
+        ? "Requested model selected"
+        : "Best model selected automatically",
+      result.model,
+    ],
+    [
+      "Saved",
+      "Applies to the next request; the key stays local and is never returned by the UI.",
+    ],
+  ];
+  $("quick-hints").hidden = true;
+  $("quick-steps").hidden = false;
+  $("quick-steps").replaceChildren(
+    ...steps.map(([title, detail]) =>
+      node(
+        "li",
+        { class: "quick-step done" },
+        node("span", { class: "quick-step-dot" }, "✓"),
+        node(
+          "span",
+          { class: "quick-step-text" },
+          node("strong", {}, title),
+          node("small", {}, detail),
+        ),
+      ),
+    ),
+  );
+  const box = $("quick-result");
+  box.hidden = false;
+  box.className = "quick-result success";
+  box.textContent = `${result.label || result.provider} is connected. Active model: ${result.model}. Automatic model switching is ready with ${result.count} live models.`;
+}
+
+export async function loadProviders({ skipModelRefresh = false } = {}) {
   catalog = await gateway.request("providers.list");
   state.model = catalog.model;
   $("model").value = catalog.model;
@@ -87,15 +381,93 @@ export async function loadProviders() {
     ...[...options].filter(Boolean).map((value) => node("option", { value })),
   );
   const row =
-    catalog.providers.find((row) => row.name === selected) ||
-    catalog.providers.find((row) => row.selected) ||
+    catalog.providers.find((item) => item.name === selected) ||
+    catalog.providers.find((item) => item.selected) ||
     catalog.providers[0];
   if (row) fill(row);
   renderProviderSummary(catalog);
+  renderSummary();
+  renderModelPanel();
+  const active = activeProvider();
+  if (
+    !skipModelRefresh &&
+    active &&
+    active.name !== "codex" &&
+    active.name !== "bedrock" &&
+    (active.key_configured || !active.auth_required)
+  )
+    refreshModels(active.name, { silent: true });
 }
+
 export function initProviders(rpc) {
   gateway = rpc;
+  $("quick-form").onsubmit = async (event) => {
+    event.preventDefault();
+    if (!gateway.ready || state.busy) {
+      toast("Connect the gateway and wait for the current run to finish", true);
+      return;
+    }
+    const providerHint = $("quick-provider").value;
+    const apiKey = $("quick-api-key").value.trim();
+    if (!apiKey && !["ollama", "lmstudio"].includes(providerHint)) {
+      toast("Paste your API key first", true);
+      $("quick-api-key").focus();
+      return;
+    }
+    const button = $("quick-connect-button");
+    button.disabled = true;
+    $("quick-status").textContent =
+      "Detecting provider, verifying key and fetching live models…";
+    $("quick-result").hidden = true;
+    $("quick-steps").hidden = true;
+    try {
+      const params = { api_key: apiKey };
+      if (providerHint && providerHint !== "auto") params.provider = providerHint;
+      const result = await gateway.request("providers.autoconfigure", params);
+      $("quick-api-key").value = "";
+      selected = result.provider;
+      modelState = {
+        provider: result.provider,
+        models: result.models || [],
+        recommended: result.recommended || "",
+        source: "live",
+        error: "",
+        loading: false,
+      };
+      renderQuickSuccess(result);
+      toast(`${result.label || result.provider} connected · ${result.model}`);
+      log(
+        `One-key connect: ${result.provider} → ${result.model} (${result.count} live models)`,
+      );
+      await loadProviders({ skipModelRefresh: true });
+    } catch (error) {
+      const box = $("quick-result");
+      box.hidden = false;
+      box.className = "quick-result error";
+      box.textContent = error.message;
+      toast(error.message, true);
+      log("One-key connect failed: " + error.message);
+    } finally {
+      $("quick-status").textContent = "";
+      button.disabled = false;
+    }
+  };
+  $("models-refresh").onclick = () => {
+    if (!gateway.ready) {
+      toast("Connect to the gateway first", true);
+      return;
+    }
+    const provider = modelState.provider || activeProvider()?.name;
+    if (!provider) {
+      toast("Connect a provider first", true);
+      return;
+    }
+    refreshModels(provider);
+  };
+  $("model-search").oninput = () => renderModelList();
   $("new-provider").onclick = () => {
+    const advanced = $("advanced-settings");
+    if (advanced) advanced.open = true;
     const row = {
       name: "custom",
       base_url: "",
@@ -115,7 +487,9 @@ export function initProviders(rpc) {
       toast("Connect the gateway and wait for the current run to finish", true);
       return;
     }
-    const submit = event.submitter || $("provider-form").querySelector('button[type="submit"]');
+    const submit =
+      event.submitter ||
+      $("provider-form").querySelector('button[type="submit"]');
     if (submit) submit.disabled = true;
     const name = $("provider-name").value.trim();
     const provider = {
@@ -133,6 +507,7 @@ export function initProviders(rpc) {
       });
       $("provider-key").value = "";
       selected = name;
+      modelState = { ...modelState, provider: "" };
       await loadProviders();
       toast("Provider configuration saved");
       log("Provider settings saved: " + name);
@@ -187,7 +562,8 @@ export function initProviders(rpc) {
           session_id: testSessionId,
         });
         if (testSucceeded && cleanup.deleted !== true) {
-          const message = "Temporary provider test session was not found during cleanup";
+          const message =
+            "Temporary provider test session was not found during cleanup";
           statusEl.textContent += ` · Cleanup warning: ${message}`;
           log(message);
         }
@@ -211,10 +587,10 @@ export function initProviders(rpc) {
       const value = await gateway.request("auth.status", { provider: "codex" });
       $("codex-state").textContent =
         value.status === "signed_in"
-          ? `${value.message} — select the codex provider and a model ID your account supports to use it.`
+          ? `${value.message} — select the codex provider in Advanced settings and pick a model your account supports.`
           : value.message || value.status;
       log("Checked official Codex login state");
-      await loadProviders();
+      await loadProviders({ skipModelRefresh: true });
     } catch (error) {
       $("codex-state").textContent = error.message;
       toast(error.message, true);
@@ -235,13 +611,13 @@ export function initProviders(rpc) {
         $("codex-state").textContent = value.message;
         toast("Complete sign-in in your browser, then press Check status.");
       } else {
-        $("codex-state").textContent = `${value.message} — select the codex provider and a model ID your account supports to use it.`;
+        $("codex-state").textContent = `${value.message} — select the codex provider in Advanced settings and pick a model your account supports.`;
         toast(value.message);
         const row = catalog.providers.find((item) => item.name === "codex");
         if (row) fill(row);
       }
       log("Requested official Codex browser login");
-      await loadProviders();
+      await loadProviders({ skipModelRefresh: true });
     } catch (error) {
       $("codex-state").textContent = error.message;
       toast(error.message, true);

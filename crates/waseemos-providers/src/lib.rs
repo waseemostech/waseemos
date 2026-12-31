@@ -8,6 +8,7 @@ pub mod anthropic;
 pub mod auth_store;
 pub mod bedrock;
 pub mod codex;
+pub mod discovery;
 pub mod factory;
 pub mod gemini;
 pub mod login;
@@ -18,7 +19,10 @@ mod thinking;
 pub use responses::ResponsesProvider;
 pub mod provider;
 pub mod quota;
-pub use factory::{create_provider, CompatibleProvider, COMPATIBLE_PROVIDERS};
+pub use factory::{
+    create_provider, create_routed_provider, is_model_failover_error, ActiveModel,
+    CompatibleProvider, ProviderRoute, COMPATIBLE_PROVIDERS,
+};
 pub mod sse;
 
 pub use anthropic::AnthropicProvider;

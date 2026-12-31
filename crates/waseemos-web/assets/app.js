@@ -279,6 +279,7 @@ if (
     "overview",
     "chat",
     "providers",
+    "quota",
     "plugins",
     "automation",
     "files",
