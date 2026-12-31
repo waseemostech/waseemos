@@ -261,3 +261,58 @@
 .file-row:hover {
   text-decoration: underline;
 }
+
+.quota-table {
+  display: grid;
+  gap: 10px;
+}
+.quota-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto minmax(140px, 1.6fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-raised);
+}
+.quota-name {
+  font-weight: 600;
+}
+.quota-meta {
+  font: 11px/1.5 var(--mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.quota-link {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.quota-link:hover {
+  text-decoration: underline;
+}
+.quota-keys {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.quota-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: 11px/1.5 var(--mono);
+}
+@media (max-width: 760px) {
+  .quota-row {
+    grid-template-columns: 1fr auto;
+  }
+  .quota-meta,
+  .quota-actions {
+    grid-column: 1 / -1;
+  }
+}

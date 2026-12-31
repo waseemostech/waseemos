@@ -68,6 +68,11 @@
               /></svg
             ><span>AI providers</span>
           </button>
+          <button data-view="quota" class="nav-item">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 18h16M6 18V9m4 9V5m4 13v-6m4 6V7" /></svg
+            ><span>Free quota</span>
+          </button>
           <button data-view="plugins" class="nav-item">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -507,6 +512,51 @@
                 Gemini uses your API credentials.
               </p>
             </article>
+          </section>
+          <section data-page="quota" class="page">
+            <div class="page-heading">
+              <div>
+                <div class="eyebrow">FREE-TIER QUOTA ROUTER</div>
+                <h1>Know your quota. Never guess.</h1>
+                <p>
+                  Bring your own free-tier keys. They stay encrypted locally and
+                  quota is read from official provider endpoints.
+                </p>
+              </div>
+              <button class="button secondary" id="quota-probe">
+                ↻ Probe now
+              </button>
+            </div>
+            <div class="settings-grid">
+              <article class="panel">
+                <div class="panel-heading">LIVE PROVIDER QUOTA</div>
+                <div id="quota-table" class="quota-table"></div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading">ENCRYPTED KEY VAULT</div>
+                <p class="field-note">
+                  Set <code>WASEEMOS_VAULT_PASSPHRASE</code> on the gateway
+                  process, then add your own keys. The passphrase and key values
+                  are never returned by the UI.
+                </p>
+                <form id="quota-key-form" class="agent-form">
+                  <label for="quota-provider">Provider</label>
+                  <select id="quota-provider"></select>
+                  <label for="quota-api-key">API key</label>
+                  <input
+                    id="quota-api-key"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="Paste your own provider key"
+                  />
+                  <div class="form-actions">
+                    <button type="submit" class="button">Save encrypted</button>
+                  </div>
+                </form>
+                <div id="quota-keys" class="quota-keys"></div>
+                <div id="quota-route" class="field-note"></div>
+              </article>
+            </div>
           </section>
           <section data-page="plugins" class="page">
             <div class="page-heading">

@@ -30,6 +30,7 @@ export function navigate(view) {
     chat: "WaseemOS",
     overview: "Overview",
     providers: "AI providers",
+    quota: "Free quota",
     plugins: "Plugins",
     adapters: "Adapters & connections",
     automation: "Automation",

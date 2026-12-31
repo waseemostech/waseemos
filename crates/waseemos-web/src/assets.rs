@@ -56,6 +56,10 @@ pub fn lookup(path: &str) -> Option<(&'static str, &'static [u8])> {
             "application/javascript; charset=utf-8",
             include_bytes!("../assets/features/providers.js"),
         ),
+        "features/quota.js" => (
+            "application/javascript; charset=utf-8",
+            include_bytes!("../assets/features/quota.js"),
+        ),
         "features/plugins.js" => (
             "application/javascript; charset=utf-8",
             include_bytes!("../assets/features/plugins.js"),

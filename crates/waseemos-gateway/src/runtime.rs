@@ -11,7 +11,6 @@ use waseemos_agent::{
 use waseemos_config::WaseemosConfig;
 use waseemos_types::{
     channel::ChannelKind,
-    model::ModelId,
     session::{SessionKey, SessionState, ThinkingLevel},
     WaseemError,
 };
@@ -61,6 +60,8 @@ pub struct GatewayState {
     /// Notified whenever a session writer finishes; paired with
     /// `GatewayState::wait_for_session_writers`.
     pub(crate) session_writers_idle: Arc<tokio::sync::Notify>,
+    /// Free-tier encrypted key vault and quota-aware route selection (`W-P2-10`).
+    pub quota: Arc<waseemos_providers::quota::QuotaRouter>,
 }
 
 /// Removes a session's run registration when the run future finishes or is
@@ -164,6 +165,10 @@ impl GatewayState {
             data_dir.join("webhooks.db"),
         )
         .await?;
+        let quota = Arc::new(waseemos_providers::quota::QuotaRouter::new(
+            waseemos_providers::quota::Vault::from_env()
+                .unwrap_or_else(|_| waseemos_providers::quota::Vault::ephemeral()),
+        )?);
         let state = Arc::new_cyclic(move |weak: &std::sync::Weak<Self>| {
             let callback = weak.clone();
             let webhooks = webhook_receiver.with_delivery(Arc::new(move |session, prompt| {
@@ -204,6 +209,7 @@ impl GatewayState {
                 run_slots: Arc::new(tokio::sync::Semaphore::new(max_concurrent_runs)),
                 session_writers: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
                 session_writers_idle: Arc::new(tokio::sync::Notify::new()),
+                quota: quota.clone(),
             }
         });
         Ok(state)
@@ -710,6 +716,7 @@ impl GatewayState {
         }
         let config = self.settings.snapshot().await;
         let entry = self.sessions.get(id).await;
+        let provider_key;
         let (mut working, provider, requested, was_interrupted) = {
             let session = entry.lock().await;
             let requested = model
@@ -722,13 +729,28 @@ impl GatewayState {
                 .map(String::as_str)
                 .unwrap_or(requested)
                 .to_owned();
-            let model = ModelId::parse(&requested)
-                .ok_or_else(|| WaseemError::ModelNotFound(requested.clone()))?;
+            let route = self.quota.select_route(&config, &requested).await?;
+            let model = route.model;
             let mut provider_config = config.clone();
+            if let Some(key) = route.api_key {
+                provider_config
+                    .providers
+                    .entry(model.provider.clone())
+                    .or_default()
+                    .api_key = Some(key);
+            }
+            if let Some(base_url) = route.base_url {
+                provider_config
+                    .providers
+                    .entry(model.provider.clone())
+                    .or_default()
+                    .base_url = Some(base_url);
+            }
             provider_config.agent.thinking = thinking
                 .or(session.thinking_level)
                 .or(provider_config.agent.thinking);
             let provider = waseemos_providers::create_provider(&provider_config, &model).await?;
+            provider_key = provider.provider_name().to_owned();
             let mut working = session.clone();
             let was_interrupted = working.interrupted;
             working.model = Some(model.to_string());
@@ -883,6 +905,29 @@ impl GatewayState {
         let mut input = waseemos_types::message::ChatMessage::user(message);
         input.content.extend(crate::image_input::blocks(images));
         let result = runner.run_user_message(&prompt, input, tx).await;
+        match &result {
+            Ok(()) => {
+                self.quota
+                    .record_outcome(&provider_key, Some(200), None)
+                    .await;
+            }
+            Err(error) => {
+                let text = error.to_string();
+                let status =
+                    if text.contains("API error (429)") || text.contains("rate_limit_exceeded") {
+                        Some(429)
+                    } else if text.contains("API error (401)") || text.contains("API error (403)") {
+                        Some(401)
+                    } else {
+                        None
+                    };
+                if let Some(status) = status {
+                    self.quota
+                        .record_outcome(&provider_key, Some(status), None)
+                        .await;
+                }
+            }
+        }
         writer_finished.store(true, std::sync::atomic::Ordering::SeqCst);
         drop(runner);
         // Drain every checkpoint and the final authoritative save before returning.

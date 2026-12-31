@@ -189,7 +189,7 @@ Resource and capability bounds enforced by `WasmHost` (`crates/waseemos-adapters
 | `waseemos-channels` | 7 wired channel adapters (Telegram, WhatsApp, Discord, Slack, Signal, iMessage, BlueBubbles) and actor-owned `ChannelManager`. |
 | `waseemos-adapters` | Manifest/path validation, Ed25519 approval verification, `TrustStore`, immutable `PackageStore`, and restricted `WasmHost`. |
 | `waseemos-tui` | Native `ratatui` operator console communicating with Gateway RPC (`F1`–`F12`, mouse + keyboard). |
-| `waseemos-web` | Embedded HTML/CSS/JS SPA and opt-in loopback-only `CanvasHost`. Static assets use an explicit 27-entry allowlist checked against source. |
+| `waseemos-web` | Embedded HTML/CSS/JS SPA and opt-in loopback-only `CanvasHost`. Static assets use an explicit 28-entry allowlist checked against source. |
 | `waseemos-browser` | Isolated Chromium/Edge DevTools (CDP) session manager with TLS verification and URL scheme enforcement. |
 | `waseemos-media` | FFmpeg/ffprobe audio/video pipeline, hosted/local Whisper transcription, and image helpers. |
 | `waseemos-memory` | Tantivy BM25 keyword memory index with provenance and deduplication. |

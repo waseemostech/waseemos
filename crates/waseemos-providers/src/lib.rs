@@ -17,6 +17,7 @@ pub mod responses;
 mod thinking;
 pub use responses::ResponsesProvider;
 pub mod provider;
+pub mod quota;
 pub use factory::{create_provider, CompatibleProvider, COMPATIBLE_PROVIDERS};
 pub mod sse;
 

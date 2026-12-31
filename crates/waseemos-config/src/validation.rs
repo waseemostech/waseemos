@@ -68,6 +68,28 @@ pub fn validate_config(config: &WaseemosConfig) -> Result<(), Vec<WaseemError>> 
             message: "Use 0 (unlimited) or 1..=1000 max reconnect attempts".into(),
         });
     }
+    if !(1..=3600).contains(&config.router.probe_ttl_secs) {
+        errors.push(WaseemError::ConfigValidation {
+            field: "router.probe_ttl_secs".into(),
+            message: "Use 1..=3600 seconds for router.probe_ttl_secs".into(),
+        });
+    }
+    for (index, candidate) in config.router.candidates.iter().enumerate() {
+        if waseemos_types::model::ModelId::parse(candidate).is_none() {
+            errors.push(WaseemError::ConfigValidation {
+                field: format!("router.candidates[{index}]"),
+                message: format!("Expected a qualified 'provider/model' ID, got {candidate:?}"),
+            });
+        }
+    }
+    if let Some(fallback) = &config.router.fallback {
+        if waseemos_types::model::ModelId::parse(fallback).is_none() {
+            errors.push(WaseemError::ConfigValidation {
+                field: "router.fallback".into(),
+                message: format!("Expected a qualified 'provider/model' ID, got {fallback:?}"),
+            });
+        }
+    }
 
     if config.canvas.enabled {
         let bind = config.canvas.bind.as_str();

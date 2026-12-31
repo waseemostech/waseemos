@@ -1,0 +1,35 @@
+{
+  "id": "W-P2-10",
+  "date": "2026-12-31",
+  "repository": "waseemostech/waseemos",
+  "scope": "Free-tier quota router: encrypted key vault, official quota probes, health-aware auto failover routing and Free quota Web UI tab",
+  "summary": "Users supply their own legitimate free-tier API keys once. Keys are encrypted at rest with AES-256-GCM (PBKDF2-HMAC-SHA256, 100,000 iterations, random salt/nonce, AAD-bound). Quota is read from official provider endpoints, scrubbed of secrets, and shown in a new Free quota Web UI tab. agent.model = \"auto\" routes to the healthiest candidate, honours 429 cooldowns from real run outcomes and falls back to a configured local Ollama model. No account creation, scraping or credential harvesting is involved.",
+  "components": [
+    "crates/waseemos-providers/src/quota/vault.rs — encrypted vault, atomic owner-only write, non-reversible key_id fingerprints",
+    "crates/waseemos-providers/src/quota/probe.rs — bounded 8 s probes for OpenRouter, Groq, Gemini, Cerebras, Ollama and custom base_url providers; composite retry/reset duration parsing; secret scrubbing",
+    "crates/waseemos-providers/src/quota/router.rs — candidate ranking, cooldown tracking, runtime outcome recording, overview JSON",
+    "crates/waseemos-config/src/schema.rs + validation.rs — router section (enabled, candidates, fallback, probe_ttl_secs) with strict validation",
+    "crates/waseemos-gateway/src/protocol.rs + control.rs + ws_handler.rs + runtime.rs — quota.list, quota.set, quota.remove, quota.probe RPCs and runtime routing/outcome recording",
+    "crates/waseemos-web/assets/features/quota.js + index.html + styles/workspace.css + src/assets.rs — Free quota tab (28-asset allowlist)",
+    "docs/free-tier-router.md, README.md, ARCHITECTURE.md, WORK.md"
+  ],
+  "verification": {
+    "cargo_fmt_all_check": "exit 0",
+    "cargo_clippy_workspace_all_targets_all_features_D_warnings": "exit 0, 0 warnings",
+    "cargo_test_workspace_all_targets_locked": "exit 0, 66 suites, 419 passed / 0 failed / 7 ignored, 0 warnings",
+    "python_verify_docs": "exit 0, 33 documents, 118 relative links, 53 live WS methods, 1 open backlog item, 15 pinned workflow actions, 38 evidence JSONs",
+    "python_check_deps": "exit 0, 18 crates, 0 unused dependency findings",
+    "python_unittest_discover": "18 tests, OK",
+    "node_test_web_ui_and_control_wiring_and_connectivity": "9 tests, 0 failed",
+    "git_diff_check": "exit 0",
+    "cargo_test_providers_lib": "cargo test -p waseemos-providers --lib --offline -> 19 passed / 0 failed (includes vault round-trip, wrong-passphrase rejection, provider/key validation, reset-duration parsing, key scrubbing)",
+    "cargo_test_quota_router": "cargo test -p waseemos-providers --test quota_router --offline -> 3 passed / 0 failed (MOCK local HTTP fixtures: OpenRouter/Groq quota fields, 401 scrubbing, 429 cooldown -> Ollama fallback -> recovery, vault non-leakage)",
+    "cargo_test_quota_rpc": "cargo test -p waseemos-gateway --test quota_rpc --offline -> 1 passed / 0 failed (real /ws gateway + on-disk encrypted vault; quota.list/set/probe/remove; canary key never returned or stored in plaintext; invalid provider rejected)",
+    "cargo_test_protocol_sync": "cargo test -p waseemos-gateway --test protocol_sync --offline -> 3 passed / 0 failed (53 live WS methods)",
+    "cargo_test_config": "cargo test -p waseemos-config --offline -> 4 passed / 0 failed (strict config key set includes router.*)"
+  },
+  "still_open": [
+    "Live external probes against real provider accounts (OpenRouter, Groq, Gemini, Cerebras) require the user's own keys and are not exercised by MOCK fixtures.",
+    "W-P2-06 remaining external acceptance matrix (live Ollama tool-call, live hosted providers, messaging channels, Docker Compose, live transcription, macOS runner)"
+  ]
+}

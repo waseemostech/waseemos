@@ -78,6 +78,14 @@ pub enum Method {
     AuthStatus,
     #[serde(rename = "auth.login")]
     AuthLogin,
+    #[serde(rename = "quota.list")]
+    QuotaList,
+    #[serde(rename = "quota.set")]
+    QuotaSet,
+    #[serde(rename = "quota.remove")]
+    QuotaRemove,
+    #[serde(rename = "quota.probe")]
+    QuotaProbe,
     // Plugin packs (WorkBuddy-style skill bundles)
     #[serde(rename = "plugins.list")]
     PluginsList,
@@ -165,6 +173,10 @@ impl Method {
         Method::ProvidersConfigure,
         Method::AuthStatus,
         Method::AuthLogin,
+        Method::QuotaList,
+        Method::QuotaSet,
+        Method::QuotaRemove,
+        Method::QuotaProbe,
         Method::PluginsList,
         Method::PluginsInstall,
         Method::PluginsInstallGit,
@@ -231,6 +243,10 @@ impl Method {
             Method::ProvidersConfigure => "providers.configure",
             Method::AuthStatus => "auth.status",
             Method::AuthLogin => "auth.login",
+            Method::QuotaList => "quota.list",
+            Method::QuotaSet => "quota.set",
+            Method::QuotaRemove => "quota.remove",
+            Method::QuotaProbe => "quota.probe",
             Method::PluginsList => "plugins.list",
             Method::PluginsInstall => "plugins.install",
             Method::PluginsInstallGit => "plugins.install_git",
@@ -286,6 +302,10 @@ impl Method {
             "providers.configure" => Some(Method::ProvidersConfigure),
             "auth.status" => Some(Method::AuthStatus),
             "auth.login" => Some(Method::AuthLogin),
+            "quota.list" => Some(Method::QuotaList),
+            "quota.set" => Some(Method::QuotaSet),
+            "quota.remove" => Some(Method::QuotaRemove),
+            "quota.probe" => Some(Method::QuotaProbe),
             "plugins.list" => Some(Method::PluginsList),
             "plugins.install" => Some(Method::PluginsInstall),
             "plugins.install_git" => Some(Method::PluginsInstallGit),
@@ -361,6 +381,10 @@ pub const LIVE_METHODS: &[&str] = &[
     "providers.configure",
     "auth.status",
     "auth.login",
+    "quota.list",
+    "quota.set",
+    "quota.remove",
+    "quota.probe",
     "plugins.list",
     "plugins.install",
     "plugins.install_git",

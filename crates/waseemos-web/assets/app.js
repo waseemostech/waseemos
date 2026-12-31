@@ -10,6 +10,7 @@ import {
   clearSessionState,
 } from "./features/chat.js";
 import { initProviders, loadProviders } from "./features/providers.js";
+import { initQuota, loadQuota } from "./features/quota.js";
 import { initPlugins, loadPlugins } from "./features/plugins.js";
 import {
   connection,
@@ -56,6 +57,7 @@ function scheduleReconnect() {
 }
 initChat(gateway);
 initProviders(gateway);
+initQuota(gateway);
 initPlugins(gateway);
 initAutomation(gateway);
 initFiles(gateway);
@@ -216,6 +218,7 @@ window.addEventListener("view-changed", async (event) => {
   try {
     if (event.detail === "automation") await loadJobs();
     if (event.detail === "files") await loadFiles();
+    if (event.detail === "quota") await loadQuota();
     if (event.detail === "settings") await loadConfig();
     if (event.detail === "plugins") await loadPlugins();
     if (event.detail === "adapters") await loadAdapters();

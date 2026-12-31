@@ -64,6 +64,28 @@ impl GatewayState {
                 self.web_ui.send_replace(enabled);
                 Ok(json!({"enabled":enabled}))
             }
+            "quota.list" => Ok(self.quota.overview(&self.settings.snapshot().await).await),
+            "quota.set" => {
+                let provider = params["provider"]
+                    .as_str()
+                    .ok_or_else(|| WaseemError::Config("provider is required".into()))?;
+                let api_key = params["api_key"]
+                    .as_str()
+                    .ok_or_else(|| WaseemError::Config("api_key is required".into()))?;
+                let entry = self.quota.set_key(provider, api_key)?;
+                Ok(json!({"saved":true,"provider":entry.provider,"key_id":entry.key_id}))
+            }
+            "quota.remove" => {
+                let provider = params["provider"]
+                    .as_str()
+                    .ok_or_else(|| WaseemError::Config("provider is required".into()))?;
+                Ok(json!({"removed":self.quota.remove_key(provider)?}))
+            }
+            "quota.probe" => {
+                let config = self.settings.snapshot().await;
+                let snapshots = self.quota.probe_all(&config).await?;
+                Ok(json!({"snapshots":snapshots}))
+            }
             "providers.list" => Ok(self.settings.provider_catalog().await),
             "providers.configure" => {
                 self.settings.configure_provider(params).await?;

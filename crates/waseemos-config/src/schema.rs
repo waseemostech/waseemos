@@ -26,6 +26,36 @@ pub struct WaseemosConfig {
     pub webhooks: WebhookConfig,
     /// Optional loopback-only live HTML preview server (`CanvasHost`, `W-P1-24`).
     pub canvas: CanvasConfig,
+    /// Free-tier quota-aware provider routing (`W-P2-10`).
+    pub router: RouterConfig,
+}
+
+/// Configuration for health- and quota-aware provider selection.
+///
+/// Credentials are never stored here: keys live in the encrypted vault
+/// (`~/.waseemos/free-tier-vault.json`) or in environment variables.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RouterConfig {
+    /// Enable automatic route selection when `agent.model` is `auto`.
+    pub enabled: bool,
+    /// Qualified `provider/model` candidates considered for `auto` routing.
+    pub candidates: Vec<String>,
+    /// Local fallback model (e.g. `ollama/qwen3.5:4b`) when all remote routes are unavailable.
+    pub fallback: Option<String>,
+    /// Cache lifetime for quota probes in seconds (1..=3600).
+    pub probe_ttl_secs: u64,
+}
+
+impl Default for RouterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            candidates: Vec::new(),
+            fallback: None,
+            probe_ttl_secs: 60,
+        }
+    }
 }
 
 /// Optional loopback-only Canvas live preview server configuration (`W-P1-24`).
